@@ -78,14 +78,18 @@ void Settings::Load()
 		}
 	};
 
-	getF("zoom.fmaxzoomdistance", maxZoomDistance);
 	getF("zoom.fzoomstep", zoomStep);
 	getF("zoom.fdistancescaling", distanceScaling);
 	getF("zoom.fsmoothing", smoothing);
 
+	getF("arc.fmaxzoommultiplier", maxZoomMultiplier);
+	getF("arc.fextendedstep", extendedStep);
+	getF("arc.farcmaxpitch", arcMaxPitch);
+
 	getB("map.benablemaptransition", enableMapTransition);
 	getI("map.ioverscrollnotches", overscrollNotches);
 	getF("map.foverscrollwindow", overscrollWindow);
+	getF("map.fmapmaxheightmultiplier", mapMaxHeightMultiplier);
 	getB("map.bstartmapzoomedin", startMapZoomedIn);
 	getB("map.bblockincombat", blockInCombat);
 
@@ -94,14 +98,17 @@ void Settings::Load()
 
 	getB("debug.bdebuglogging", debugLogging);
 
-	maxZoomDistance = (std::max)(maxZoomDistance, 100.0f);
-	zoomStep = std::clamp(zoomStep, 0.005f, 0.5f);
-	distanceScaling = std::clamp(distanceScaling, 0.0f, 10.0f);
-	smoothing = std::clamp(smoothing, 0.5f, 60.0f);
+	zoomStep = (std::clamp)(zoomStep, 0.005f, 0.5f);
+	distanceScaling = (std::clamp)(distanceScaling, 0.0f, 10.0f);
+	smoothing = (std::clamp)(smoothing, 0.5f, 60.0f);
+	maxZoomMultiplier = (std::clamp)(maxZoomMultiplier, 1.0f, 20.0f);
+	extendedStep = (std::clamp)(extendedStep, 0.02f, 1.0f);
+	arcMaxPitch = (std::clamp)(arcMaxPitch, 0.0f, 85.0f);
 	overscrollNotches = (std::max)(overscrollNotches, 1);
+	mapMaxHeightMultiplier = (std::clamp)(mapMaxHeightMultiplier, 1.0f, 10.0f);
 	returnNotches = (std::max)(returnNotches, 1);
 
-	logs::info("settings: maxDist={} step={} scaling={} smoothing={} map={} overscroll={} scrollReturn={}",
-		maxZoomDistance, zoomStep, distanceScaling, smoothing, enableMapTransition, overscrollNotches,
-		scrollReturn);
+	logs::info("settings: step={} scaling={} smoothing={} maxMult={} extStep={} arcPitch={} map={} overscroll={} mapMaxMult={} scrollReturn={} debug={}",
+		zoomStep, distanceScaling, smoothing, maxZoomMultiplier, extendedStep, arcMaxPitch,
+		enableMapTransition, overscrollNotches, mapMaxHeightMultiplier, scrollReturn, debugLogging);
 }

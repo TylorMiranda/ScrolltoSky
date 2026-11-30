@@ -2,25 +2,30 @@
 
 struct Settings
 {
-	// [Zoom]
-	float maxZoomDistance = 3000.0f;  // game units; vanilla fVanityModeMaxDist is 600
+	// [Zoom]  vanilla range (engine-driven)
 	float zoomStep = 0.06f;           // normalized zoom per wheel notch near the player
 	float distanceScaling = 2.0f;     // step grows with distance: step * (1 + scaling * zoom)
 	float smoothing = 9.0f;           // easing speed, higher = snappier
+
+	// [Arc]  extended range past vanilla max (plugin-driven)
+	float maxZoomMultiplier = 5.0f;   // max distance before the map, as a multiple of vanilla max
+	float extendedStep = 0.125f;      // fraction of the extended range per notch (8 notches)
+	float arcMaxPitch = 60.0f;        // degrees the camera looks down at full extension
 
 	// [Map]
 	bool  enableMapTransition = true;
 	int   overscrollNotches = 2;      // extra notches past max zoom before the map opens
 	float overscrollWindow = 0.8f;    // seconds; notches must land inside this window
-	bool  startMapZoomedIn = true;    // open the map at its lowest height (experimental)
+	float mapMaxHeightMultiplier = 2.5f;  // raises the map's zoom-out limit (fMapWorldMaxHeight)
+	bool  startMapZoomedIn = false;   // experimental
 	bool  blockInCombat = false;
 
 	// [Return]
-	bool  scrollReturn = true;         // scroll in past the map's lowest height returns to max third person
-	int   returnNotches = 2;           // notches past the map floor before closing (scrollReturn)
+	bool  scrollReturn = true;        // scroll in past the map's lowest height returns to the player
+	int   returnNotches = 2;          // stalled zoom-in notches at the map floor before closing
 
 	// [Debug]
-	bool  debugLogging = false;
+	bool  debugLogging = true;
 
 	static Settings& Get()
 	{

@@ -14,6 +14,7 @@ namespace
 		{
 			Zoom::Get().PreUpdate(a_this);
 			func(a_this, a_next);
+			Zoom::Get().PostUpdate(a_this);
 		}
 		static inline REL::Relocation<decltype(thunk)> func;
 

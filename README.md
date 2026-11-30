@@ -20,18 +20,18 @@ Install the release zip as a mod. Config: `SKSE/Plugins/ScrollToSky.ini`. Log: `
 
 | # | Feature | Status |
 |---|---------|--------|
-| 1 | Extended third-person max zoom (`fVanityModeMaxDist`) | Implemented, untested in game |
-| 2 | Eased, distance-scaled wheel zoom | Implemented, untested in game |
-| 3 | Overscroll past max zoom opens the world map | Implemented, untested in game |
-| 4 | Return from map: scroll in past map floor lands at max third-person distance | Implemented, untested in game |
-| 5 | Map opens at lowest height, preload, alignment polish | Groundwork only (`bStartMapZoomedIn`) |
+| 1 | Eased, distance-scaled wheel zoom, first person to vanilla max | Working (v0.1.3 test) |
+| 2 | Extended arc past vanilla max: up to 5x distance, rising and tilting down | v0.2.0, untested |
+| 3 | Overscroll at the end of the arc opens the world map | Working (v0.1.3 test) |
+| 4 | Scroll in at the map floor closes the map, camera lands at the end of the arc | v0.2.0 fix, untested |
+| 5 | Map zoom-out raised so the whole province fits (fMapWorldMaxHeight) | v0.2.0, untested |
 
 ## How it works
 
-- `ThirdPersonState::Update` (vtable hook, slot 3): plugin owns the normalized zoom value and writes it into `targetZoomOffset`/`currentZoomOffset` before the engine runs, with frame-rate independent exponential easing.
+- `ThirdPersonState::Update` (vtable slot 3): before the original, the plugin writes its eased zoom into `targetZoomOffset`/`currentZoomOffset` for the vanilla range. After the original, in the extended range it moves `translation` out along an arc and rotates `rotation` to look down at the player.
 - `BSInputDeviceManager` sink: mouse wheel notches drive the zoom target, overscroll counting, and map-side scroll-in.
 - `UIMessageQueue`: shows/hides `MapMenu`.
-- `MapCameraStates::World::Update` (vtable hook, slot 3): reads map camera height to detect the zoom floor (from `fMapWorldMinHeight:MapMenu`, or learned at runtime when zoom stalls).
+- Map floor: reads the rendered map camera height (`MapMenu` camera root node). Zoom-in notches that stop lowering it count toward the return.
 
 ## Build
 
