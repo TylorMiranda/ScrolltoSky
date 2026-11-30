@@ -7,6 +7,10 @@ struct Settings
 	float distanceScaling = 2.0f;     // step grows with distance: step * (1 + scaling * zoom)
 	float smoothing = 9.0f;           // easing speed, higher = snappier
 
+	// [Camera]  normal third person
+	float cameraHeight = 30.0f;       // raise the camera this many units (half indoors)
+	float cameraTilt = 8.0f;          // tilt the view down this many degrees
+
 	// [Arc]  extended range past vanilla max (plugin-driven)
 	float maxZoomMultiplier = 5.0f;   // max distance before the map, as a multiple of vanilla max
 	float extendedStep = 0.125f;      // fraction of the extended range per notch (8 notches)

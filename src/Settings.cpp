@@ -82,6 +82,9 @@ void Settings::Load()
 	getF("zoom.fdistancescaling", distanceScaling);
 	getF("zoom.fsmoothing", smoothing);
 
+	getF("camera.fcameraheight", cameraHeight);
+	getF("camera.fcameratilt", cameraTilt);
+
 	getF("arc.fmaxzoommultiplier", maxZoomMultiplier);
 	getF("arc.fextendedstep", extendedStep);
 	getF("arc.farcmaxpitch", arcMaxPitch);
@@ -101,13 +104,15 @@ void Settings::Load()
 	zoomStep = (std::clamp)(zoomStep, 0.005f, 0.5f);
 	distanceScaling = (std::clamp)(distanceScaling, 0.0f, 10.0f);
 	smoothing = (std::clamp)(smoothing, 0.5f, 60.0f);
+	cameraHeight = (std::clamp)(cameraHeight, 0.0f, 200.0f);
+	cameraTilt = (std::clamp)(cameraTilt, 0.0f, 30.0f);
 	maxZoomMultiplier = (std::clamp)(maxZoomMultiplier, 1.0f, 20.0f);
 	extendedStep = (std::clamp)(extendedStep, 0.02f, 1.0f);
 	arcMaxPitch = (std::clamp)(arcMaxPitch, 0.0f, 85.0f);
 	overscrollNotches = (std::max)(overscrollNotches, 1);
 	returnNotches = (std::max)(returnNotches, 1);
 
-	logs::info("settings: step={} scaling={} smoothing={} maxMult={} extStep={} arcPitch={} map={} overscroll={} scrollReturn={} lockCursor={} debug={}",
-		zoomStep, distanceScaling, smoothing, maxZoomMultiplier, extendedStep, arcMaxPitch,
+	logs::info("settings: height={} tilt={} step={} scaling={} smoothing={} maxMult={} extStep={} arcPitch={} map={} overscroll={} scrollReturn={} lockCursor={} debug={}",
+		cameraHeight, cameraTilt, zoomStep, distanceScaling, smoothing, maxZoomMultiplier, extendedStep, arcMaxPitch,
 		enableMapTransition, overscrollNotches, scrollReturn, lockCursor, debugLogging);
 }

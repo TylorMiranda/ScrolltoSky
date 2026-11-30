@@ -70,8 +70,10 @@ private:
 
 	// Matrix axis convention, detected from the engine's own rotation and then locked
 	// (re-detecting every frame flipped it mid-arc and spun the camera in v0.2.1).
-	bool _convLocked = false;
-	bool _columns = true;
+	bool  _convLocked = false;
+	bool  _columns = true;
+	float _rightSign = 1.0f;
+	float _upSign = 1.0f;
 
 	float             _restZoom = 0.5f;
 	Clock::time_point _lastWheel{};

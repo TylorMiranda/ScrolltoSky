@@ -169,110 +169,123 @@ void Zoom::PostUpdate(RE::ThirdPersonState* a_state)
 		return;
 	}
 
-	const float e = _current - 1.0f;
+	const auto& cfg = Settings::Get();
+	const bool  indoors = PlayerIndoors();
+	const float height = player->GetHeight();
+	const V3    head = Add(FromNi(player->GetPosition()), V3{ 0, 0, (height > 1.0f ? height : 128.0f) * 0.9f });
+
+	// The engine's own result for this frame (restored before its next Update, so it is always
+	// the engine's untouched camera here).
+	const V3            engPos = FromNi(a_state->translation);
+	const RE::NiMatrix3 m0 = a_state->rotation.ToRotation();
+
+	// Learn the engine's matrix layout once: which axis is forward (row vs column) and the sign of
+	// its right and up axes relative to forward x world-up. Building our rotation in exactly the
+	// engine's layout is what keeps it from being mirrored or rolled.
+	auto col = [&](int i) { return V3{ m0.entry[0][i], m0.entry[1][i], m0.entry[2][i] }; };
+	auto row = [&](int i) { return V3{ m0.entry[i][0], m0.entry[i][1], m0.entry[i][2] }; };
+	if (!_convLocked) {
+		const V3    toHead = Norm(Sub(head, engPos));
+		const float dc = Dot(col(1), toHead);
+		const float dr = Dot(row(1), toHead);
+		if ((std::max)(dc, dr) > 0.9f && std::abs(dc - dr) > 0.15f) {
+			_columns = dc > dr;
+			auto ax = [&](int i) { return _columns ? col(i) : row(i); };
+			const V3 fwd = Norm(ax(1));
+			const V3 rightW = Norm(Cross(fwd, V3{ 0, 0, 1 }));
+			const V3 upW = Cross(rightW, fwd);
+			_rightSign = Dot(ax(0), rightW) >= 0.0f ? 1.0f : -1.0f;
+			_upSign = Dot(ax(2), upW) >= 0.0f ? 1.0f : -1.0f;
+			_convLocked = true;
+			logs::info("camera layout locked: {}, right {}, up {}", _columns ? "columns" : "rows",
+				_rightSign > 0 ? "+" : "-", _upSign > 0 ? "+" : "-");
+		}
+	}
+	if (!_convLocked) {
+		return;  // leave the engine camera alone until the layout is known
+	}
+	auto ax = [&](int i) { return _columns ? col(i) : row(i); };
+
+	// Look direction from the engine: its yaw (mouse look, character facing) and pitch.
+	// Collision moves the engine camera's position, not its look direction, so everything below is
+	// built from the look direction and the player, never from where collision pushed the camera.
+	const V3 fwd0 = Norm(ax(1));
+	V3       horiz{ fwd0.x, fwd0.y, 0.0f };
+	if (Len(horiz) < 1e-3f) {
+		return;  // looking straight up or down; leave the engine camera alone
+	}
+	horiz = Norm(horiz);
+	const float pitch0 = std::asin(std::clamp(-fwd0.z, -1.0f, 1.0f));  // positive = looking down
+
+	const float lift = cfg.cameraHeight * (indoors ? 0.5f : 1.0f);
+	const float tilt = cfg.cameraTilt * 0.01745329252f;
+	const float e = (std::max)(0.0f, _current - 1.0f);
+
+	V3    pos;
+	float pitch;
 	if (e <= 1e-4f) {
-		// Normal camera: learn the engine's matrix convention from its untouched rotation.
-		if (!_convLocked) {
-			const float height = player->GetHeight();
-			const V3    focus = Add(FromNi(player->GetPosition()), V3{ 0, 0, (height > 1.0f ? height : 128.0f) * 0.9f });
-			const V3    toFocus = Norm(Sub(focus, FromNi(a_state->translation)));
-			const RE::NiMatrix3 m = a_state->rotation.ToRotation();
-			const float dc = Dot(V3{ m.entry[0][1], m.entry[1][1], m.entry[2][1] }, toFocus);
-			const float dr = Dot(V3{ m.entry[1][0], m.entry[1][1], m.entry[1][2] }, toFocus);
-			if ((std::max)(dc, dr) > 0.9f && std::abs(dc - dr) > 0.15f) {
-				_columns = dc > dr;
-				_convLocked = true;
-				logs::info("camera matrix convention locked: {}", _columns ? "columns" : "rows");
+		// Normal third person: the engine's camera (with its collision), raised and tilted down.
+		pos = Add(engPos, V3{ 0, 0, lift });
+		pitch = (std::min)(pitch0 + tilt, 1.4f);
+	} else {
+		// Arc: orbit the player at a distance and pitch set only by zoom and look direction.
+		const float s = Smoothstep(e);
+		const float maxDist = _vanillaMaxDist * cfg.maxZoomMultiplier;
+		const float dist = _vanillaMaxDist + (maxDist - _vanillaMaxDist) * s;
+		const float pitchStart = (std::min)(pitch0 + tilt, 1.4f);
+		const float pitchEnd = (std::max)(cfg.arcMaxPitch * 0.01745329252f, pitchStart);
+		pitch = pitchStart + (pitchEnd - pitchStart) * s;
+
+		const V3 focus = Add(head, V3{ 0, 0, lift });
+		const V3 lookDir = Norm(Sub(Mul(horiz, std::cos(pitch)), V3{ 0, 0, std::sin(pitch) }));
+		const V3 orbit = Sub(focus, Mul(lookDir, dist));
+
+		// Ease from the engine's (possibly collided) camera into the orbit over the first quarter
+		// of the arc. After that the orbit is fully independent of engine collision.
+		const float b = Smoothstep((std::min)(1.0f, e * 4.0f));
+		const V3    start = Add(engPos, V3{ 0, 0, lift });
+		pos = Add(start, Mul(Sub(orbit, start), b));
+
+		// Stay above the ground.
+		if (auto tes = RE::TES::GetSingleton()) {
+			float ground = 0.0f;
+			RE::NiPoint3 probe(pos.x, pos.y, pos.z);
+			if (tes->GetLandHeight(probe, ground) && pos.z < ground + 60.0f) {
+				pos.z = ground + 60.0f;
 			}
 		}
-		return;
 	}
 
-	// The engine's own result for this frame; restored before its next Update.
+	// Rotation: built from yaw and pitch only (no roll), in the engine's own layout.
+	const V3 fwd = Norm(Sub(Mul(horiz, std::cos(pitch)), V3{ 0, 0, std::sin(pitch) }));
+	const V3 rightW = Norm(Cross(fwd, V3{ 0, 0, 1 }));
+	const V3 upW = Cross(rightW, fwd);
+	const V3 axes[3] = { Mul(rightW, _rightSign), fwd, Mul(upW, _upSign) };
+	RE::NiMatrix3 m;
+	for (int i = 0; i < 3; ++i) {
+		const V3& v = axes[i];
+		if (_columns) {
+			m.entry[0][i] = v.x;
+			m.entry[1][i] = v.y;
+			m.entry[2][i] = v.z;
+		} else {
+			m.entry[i][0] = v.x;
+			m.entry[i][1] = v.y;
+			m.entry[i][2] = v.z;
+		}
+	}
+
 	_engT = a_state->translation;
 	_engR = a_state->rotation;
 
-	const auto& cfg = Settings::Get();
-	const float s = Smoothstep(e);
-
-	// Focus point: roughly the player's head.
-	const float height = player->GetHeight();
-	const V3    focus = Add(FromNi(player->GetPosition()), V3{ 0, 0, (height > 1.0f ? height : 128.0f) * 0.9f });
-
-	// Where the engine put the camera at vanilla max.
-	const V3    cam0 = FromNi(a_state->translation);
-	const V3    v = Sub(cam0, focus);
-	const float d0 = (std::max)(Len(v), 1.0f);
-	V3          horiz{ v.x, v.y, 0.0f };
-	const float hlen = Len(horiz);
-	if (hlen < 1e-3f) {
-		return;  // camera straight above or below; leave the engine's result alone
-	}
-	horiz = Mul(horiz, 1.0f / hlen);
-	const float pitch0 = std::atan2(v.z, hlen);
-
-	// Arc: pull back to maxDist while swinging up so the view looks down on the player.
-	const float maxDist = _vanillaMaxDist * cfg.maxZoomMultiplier;
-	const float dist = d0 + (maxDist - d0) * s;
-	const float pitchMax = cfg.arcMaxPitch * 0.01745329252f;
-	const float pitch = pitch0 + ((std::max)(pitchMax, pitch0) - pitch0) * s;
-
-	const V3 cam = Add(focus, Add(Mul(horiz, std::cos(pitch) * dist), V3{ 0, 0, std::sin(pitch) * dist }));
-
-	// Rotation: tilt the engine's own camera orientation until it looks at the player.
-	// The engine's basis is rotated as a whole (Rodrigues), so its handedness and axis meanings
-	// are preserved. v0.2.1/v0.2.2 built a new basis from assumed right/up axes; if those did not
-	// match the engine, the matrix was mirrored and blending toward it spun the camera.
-	bool columns = _columns;
-	const RE::NiMatrix3 m0 = _engR.ToRotation();
-	if (!_convLocked) {
-		const V3 toFocus0 = Norm(Sub(focus, cam0));
-		columns = Dot(V3{ m0.entry[0][1], m0.entry[1][1], m0.entry[2][1] }, toFocus0) >=
-		          Dot(V3{ m0.entry[1][0], m0.entry[1][1], m0.entry[1][2] }, toFocus0);
-	}
-	auto axis = [&](int i) -> V3 {
-		return columns ? V3{ m0.entry[0][i], m0.entry[1][i], m0.entry[2][i] } : V3{ m0.entry[i][0], m0.entry[i][1], m0.entry[i][2] };
-	};
-	const V3 fwd0 = Norm(axis(1));
-	const V3 want = Norm(Sub(focus, cam));
-
-	RE::NiQuaternion newRot = _engR;
-	V3               rotAxis = Cross(fwd0, want);
-	const float      sinA = Len(rotAxis);
-	const float      cosA = std::clamp(Dot(fwd0, want), -1.0f, 1.0f);
-	if (sinA > 1e-5f) {
-		rotAxis = Mul(rotAxis, 1.0f / sinA);
-		// Ease the look-at in over the first quarter of the arc so there is no snap at vanilla max.
-		const float angle = std::atan2(sinA, cosA) * (std::min)(1.0f, s * 4.0f);
-		const float c = std::cos(angle), sn = std::sin(angle);
-		auto rotate = [&](V3 v) {
-			return Add(Add(Mul(v, c), Mul(Cross(rotAxis, v), sn)), Mul(rotAxis, Dot(rotAxis, v) * (1.0f - c)));
-		};
-		RE::NiMatrix3 m = m0;
-		for (int i = 0; i < 3; ++i) {
-			const V3 v = rotate(axis(i));
-			if (columns) {
-				m.entry[0][i] = v.x;
-				m.entry[1][i] = v.y;
-				m.entry[2][i] = v.z;
-			} else {
-				m.entry[i][0] = v.x;
-				m.entry[i][1] = v.y;
-				m.entry[i][2] = v.z;
-			}
-		}
-		newRot = RE::NiQuaternion(m);
-	}
-
-	a_state->translation = RE::NiPoint3(cam.x, cam.y, cam.z);
-	a_state->rotation = newRot;
+	a_state->translation = RE::NiPoint3(pos.x, pos.y, pos.z);
+	a_state->rotation = RE::NiQuaternion(m);
 	_restoreNeeded = true;
 
 	_overridePos = a_state->translation;
 	_overrideRot = a_state->rotation;
 	_overrideActive = true;
 
-	// If the state already pushed its result onto the camera node during Update, overwrite it now.
 	if (a_state->camera && a_state->camera->cameraRoot) {
 		ApplyToNode(a_state->camera->cameraRoot.get());
 	}
@@ -281,8 +294,8 @@ void Zoom::PostUpdate(RE::ThirdPersonState* a_state)
 		const auto now = Clock::now();
 		if (now - _lastLog > std::chrono::seconds(1)) {
 			_lastLog = now;
-			logs::info("arc: u={:.3f} e={:.3f} dist={:.0f} (engine {:.0f}) pitch={:.1f}deg conv={}",
-				_current, e, dist, d0, pitch * 57.29578f, columns ? "col" : "row");
+			logs::info("camera: u={:.3f} e={:.3f} pitch={:.1f}deg engine pitch={:.1f}deg dist={:.0f} indoors={}",
+				_current, e, pitch * 57.29578f, pitch0 * 57.29578f, Len(Sub(pos, head)), indoors);
 		}
 	}
 }
