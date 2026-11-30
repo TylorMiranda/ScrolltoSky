@@ -12,6 +12,8 @@ namespace
 	constexpr std::size_t kStateGetTranslation = 0x5;
 	// TESCamera vtable slot for Update.
 	constexpr std::size_t kCameraUpdate = 0x2;
+	// IMenu vtable slot for AdvanceMovie.
+	constexpr std::size_t kMenuAdvanceMovie = 0x5;
 
 	// One log line the first time each hook fires, so a test log shows which paths the engine uses.
 	void FiredOnce(bool& a_flag, const char* a_name)
@@ -82,39 +84,15 @@ namespace
 
 	// --- world map ----------------------------------------------------------
 
-	struct MapWorldUpdate
+	// Runs every frame while the map is open; drives floor detection independent of input timing.
+	struct MapMenuAdvanceMovie
 	{
-		static void thunk(RE::MapCameraStates::World* a_this, RE::BSTSmartPointer<RE::TESCameraState>& a_next)
+		static void thunk(RE::MapMenu* a_this, float a_interval, std::uint32_t a_currentTime)
 		{
-			MapTransition::Get().OnMapCameraPreUpdate(a_this);
-			func(a_this, a_next);
-		}
-		static inline REL::Relocation<decltype(thunk)> func;
-	};
-
-	struct MapWorldGetTranslation
-	{
-		static void thunk(RE::MapCameraStates::World* a_this, RE::NiPoint3& a_out)
-		{
-			func(a_this, a_out);
-			const float extra = MapTransition::Get().ExtraHeight();
-			if (extra > 0.0f) {
-				static bool fired = false;
-				FiredOnce(fired, "MapCameraStates::World::GetTranslation (extra height)");
-				a_out.z += extra;
-			}
-		}
-		static inline REL::Relocation<decltype(thunk)> func;
-	};
-
-	struct MapCameraUpdate
-	{
-		static void thunk(RE::MapCamera* a_this)
-		{
-			func(a_this);
+			func(a_this, a_interval, a_currentTime);
 			static bool fired = false;
-			FiredOnce(fired, "MapCamera::Update");
-			MapTransition::Get().ApplyExtraHeight(a_this->cameraRoot.get());
+			FiredOnce(fired, "MapMenu::AdvanceMovie");
+			MapTransition::Get().OnMapFrame();
 		}
 		static inline REL::Relocation<decltype(thunk)> func;
 	};
@@ -135,7 +113,5 @@ void Hooks::Install()
 	HookVfunc<ThirdPersonGetTranslation>(RE::VTABLE_ThirdPersonState[0], kStateGetTranslation, "ThirdPersonState::GetTranslation");
 	HookVfunc<PlayerCameraUpdate>(RE::VTABLE_PlayerCamera[0], kCameraUpdate, "PlayerCamera::Update");
 
-	HookVfunc<MapWorldUpdate>(RE::VTABLE_MapCameraStates__World[0], kStateUpdate, "MapCameraStates::World::Update");
-	HookVfunc<MapWorldGetTranslation>(RE::VTABLE_MapCameraStates__World[0], kStateGetTranslation, "MapCameraStates::World::GetTranslation");
-	HookVfunc<MapCameraUpdate>(RE::VTABLE_MapCamera[0], kCameraUpdate, "MapCamera::Update");
+	HookVfunc<MapMenuAdvanceMovie>(RE::VTABLE_MapMenu[0], kMenuAdvanceMovie, "MapMenu::AdvanceMovie");
 }

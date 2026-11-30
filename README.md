@@ -20,18 +20,18 @@ Install the release zip as a mod. Config: `SKSE/Plugins/ScrollToSky.ini`. Log: `
 
 | # | Feature | Status |
 |---|---------|--------|
-| 1 | Eased, distance-scaled wheel zoom, first person to vanilla max | Working (v0.1.3 test) |
-| 2 | Extended arc past vanilla max: up to 5x distance, rising and tilting down | v0.2.1 fix, untested (v0.2.0 computed it but never rendered it) |
-| 3 | Overscroll at the end of the arc opens the world map | Working |
-| 4 | Scroll in at the map floor closes the map, camera lands at the end of the arc | Working (v0.2.0 test); v0.2.1 stops early closes |
-| 5 | Map extra zoom-out past the engine limit | v0.2.1, untested (fMapWorldMaxHeight does not exist) |
-| 6 | Cursor locked to the game window while focused | v0.2.1, untested |
+| 1 | Eased, distance-scaled wheel zoom, first person to vanilla max | Working |
+| 2 | Arc past vanilla max (outdoors): up to 5x distance, rising and tilting down | v0.2.3 rotation rewrite, untested |
+| 3 | Overscroll at the end of the arc (or vanilla max indoors) opens the world map | Working |
+| 4 | Scroll in at the map floor closes the map, landing at the player's normal distance | v0.2.3 per-frame detection, untested |
+| 5 | Full-map view | Planned, new design |
+| 6 | Cursor locked to the game window while focused | v0.2.1+, untested |
 
 ## How it works
 
 - Third person, vanilla range: before `ThirdPersonState::Update` the plugin writes its eased zoom into `targetZoomOffset`/`currentZoomOffset`.
-- Third person, arc: after the engine places the camera, the plugin computes the arc position and look-at rotation and overrides every place the camera is read from: the state's `translation`/`rotation`, its `GetTranslation`/`GetRotation` outputs, and the camera root node itself (after `PlayerCamera::Update`).
-- Map: floor detection reads the rendered map camera height (`MapMenu` camera root). Extra zoom-out past the engine limit is added through `MapCameraStates::World::GetTranslation` and, as a fallback, onto the camera node after `MapCamera::Update`.
+- Third person, arc: after the engine places the camera, the plugin moves it along the arc and rotates the engine's own camera basis (Rodrigues rotation) until it looks at the player. The result is written to the state fields, the `GetRotation`/`GetTranslation` outputs, and the camera root node. The engine's own values are restored before its next update so its smoothing never feeds on the arc.
+- Map: every frame the map is open (`MapMenu::AdvanceMovie`), the plugin reads the rendered map camera height. Each zoom-in notch is judged 0.3 s later: if the camera is not lower, it was pressed at the floor. Enough floor notches close the map.
 - Cursor lock: a background thread clips the Windows cursor to the game window while Skyrim is the foreground window and releases it otherwise.
 - The first time each hook runs it writes "hook active: ..." to the log.
 

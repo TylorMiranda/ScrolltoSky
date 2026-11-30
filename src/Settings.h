@@ -16,13 +16,11 @@ struct Settings
 	bool  enableMapTransition = true;
 	int   overscrollNotches = 2;      // extra notches past max zoom before the map opens
 	float overscrollWindow = 0.8f;    // seconds; notches must land inside this window
-	float mapMaxHeightMultiplier = 1.0f;  // extra map zoom-out (off; full-map view to be redesigned)
-	bool  startMapZoomedIn = false;   // experimental
 	bool  blockInCombat = false;
 
 	// [Return]
 	bool  scrollReturn = true;        // scroll in past the map's lowest height returns to the player
-	int   returnNotches = 2;          // stalled zoom-in notches at the map floor before closing
+	int   returnNotches = 2;          // zoom-in notches at the map floor before closing
 
 	// [Window]
 	bool  lockCursor = true;          // keep the cursor inside the game window while Skyrim is focused

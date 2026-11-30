@@ -89,8 +89,6 @@ void Settings::Load()
 	getB("map.benablemaptransition", enableMapTransition);
 	getI("map.ioverscrollnotches", overscrollNotches);
 	getF("map.foverscrollwindow", overscrollWindow);
-	getF("map.fmapmaxheightmultiplier", mapMaxHeightMultiplier);
-	getB("map.bstartmapzoomedin", startMapZoomedIn);
 	getB("map.bblockincombat", blockInCombat);
 
 	getB("return.bscrollreturn", scrollReturn);
@@ -107,10 +105,9 @@ void Settings::Load()
 	extendedStep = (std::clamp)(extendedStep, 0.02f, 1.0f);
 	arcMaxPitch = (std::clamp)(arcMaxPitch, 0.0f, 85.0f);
 	overscrollNotches = (std::max)(overscrollNotches, 1);
-	mapMaxHeightMultiplier = (std::clamp)(mapMaxHeightMultiplier, 1.0f, 10.0f);
 	returnNotches = (std::max)(returnNotches, 1);
 
-	logs::info("settings: step={} scaling={} smoothing={} maxMult={} extStep={} arcPitch={} map={} overscroll={} mapMaxMult={} scrollReturn={} lockCursor={} debug={}",
+	logs::info("settings: step={} scaling={} smoothing={} maxMult={} extStep={} arcPitch={} map={} overscroll={} scrollReturn={} lockCursor={} debug={}",
 		zoomStep, distanceScaling, smoothing, maxZoomMultiplier, extendedStep, arcMaxPitch,
-		enableMapTransition, overscrollNotches, mapMaxHeightMultiplier, scrollReturn, lockCursor, debugLogging);
+		enableMapTransition, overscrollNotches, scrollReturn, lockCursor, debugLogging);
 }

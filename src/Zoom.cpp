@@ -30,19 +30,6 @@ namespace
 		return t * t * (3.0f - 2.0f * t);
 	}
 
-	// Normalized lerp between quaternions, taking the short way round.
-	RE::NiQuaternion Nlerp(const RE::NiQuaternion& a, RE::NiQuaternion b, float t)
-	{
-		if (a.Dot(b) < 0.0f) {
-			b = RE::NiQuaternion(-b.w, -b.x, -b.y, -b.z);
-		}
-		RE::NiQuaternion r(a.w + (b.w - a.w) * t, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t);
-		const float      l = std::sqrt(r.w * r.w + r.x * r.x + r.y * r.y + r.z * r.z);
-		if (l > 1e-6f) {
-			r = RE::NiQuaternion(r.w / l, r.x / l, r.y / l, r.z / l);
-		}
-		return r;
-	}
 }
 
 namespace
@@ -117,11 +104,12 @@ void Zoom::PreUpdate(RE::ThirdPersonState* a_state)
 	const auto& cfg = Settings::Get();
 	const auto  now = Clock::now();
 
-	if (_restoreNeeded) {
+	// Hand the engine back its own last result (only within a continuous run of updates).
+	if (_restoreNeeded && _synced && (now - _lastUpdate) <= std::chrono::milliseconds(500)) {
 		a_state->translation = _engT;
 		a_state->rotation = _engR;
-		_restoreNeeded = false;
 	}
+	_restoreNeeded = false;
 
 	float dt = 0.016f;
 	if (auto timer = RE::BSTimer::GetSingleton()) {
@@ -137,6 +125,7 @@ void Zoom::PreUpdate(RE::ThirdPersonState* a_state)
 		_current = _target = _returnZoom;
 		_synced = true;
 	} else if (reentered) {
+		_restoreNeeded = false;
 		_target = _current = std::clamp(a_state->targetZoomOffset, _min, 1.0f);
 		_synced = true;
 	} else if (!_wheelSinceUpdate && std::abs(a_state->targetZoomOffset - _lastWritten) > 1e-4f) {
@@ -230,43 +219,53 @@ void Zoom::PostUpdate(RE::ThirdPersonState* a_state)
 
 	const V3 cam = Add(focus, Add(Mul(horiz, std::cos(pitch) * dist), V3{ 0, 0, std::sin(pitch) * dist }));
 
-	// Rotation: look from cam to focus. Work out which axis convention the engine's matrix uses
-	// by checking which candidate forward axis points from cam0 toward the focus.
+	// Rotation: tilt the engine's own camera orientation until it looks at the player.
+	// The engine's basis is rotated as a whole (Rodrigues), so its handedness and axis meanings
+	// are preserved. v0.2.1/v0.2.2 built a new basis from assumed right/up axes; if those did not
+	// match the engine, the matrix was mirrored and blending toward it spun the camera.
 	bool columns = _columns;
+	const RE::NiMatrix3 m0 = _engR.ToRotation();
 	if (!_convLocked) {
-		// Not calibrated yet (arc entered on the first frames): judge from the engine's own rotation.
-		const RE::NiMatrix3 m0 = _engR.ToRotation();
-		const V3            toFocus0 = Norm(Sub(focus, cam0));
+		const V3 toFocus0 = Norm(Sub(focus, cam0));
 		columns = Dot(V3{ m0.entry[0][1], m0.entry[1][1], m0.entry[2][1] }, toFocus0) >=
 		          Dot(V3{ m0.entry[1][0], m0.entry[1][1], m0.entry[1][2] }, toFocus0);
 	}
+	auto axis = [&](int i) -> V3 {
+		return columns ? V3{ m0.entry[0][i], m0.entry[1][i], m0.entry[2][i] } : V3{ m0.entry[i][0], m0.entry[i][1], m0.entry[i][2] };
+	};
+	const V3 fwd0 = Norm(axis(1));
+	const V3 want = Norm(Sub(focus, cam));
 
-	const V3 f = Norm(Sub(focus, cam));
-	V3       r = Cross(f, V3{ 0, 0, 1 });
-	if (Len(r) < 1e-4f) {
-		return;
-	}
-	r = Norm(r);
-	const V3 u = Cross(r, f);
-
-	RE::NiMatrix3 m;
-	const V3      axes[3] = { r, f, u };
-	for (int i = 0; i < 3; ++i) {
-		const V3& a = axes[i];
-		if (columns) {
-			m.entry[0][i] = a.x;
-			m.entry[1][i] = a.y;
-			m.entry[2][i] = a.z;
-		} else {
-			m.entry[i][0] = a.x;
-			m.entry[i][1] = a.y;
-			m.entry[i][2] = a.z;
+	RE::NiQuaternion newRot = _engR;
+	V3               rotAxis = Cross(fwd0, want);
+	const float      sinA = Len(rotAxis);
+	const float      cosA = std::clamp(Dot(fwd0, want), -1.0f, 1.0f);
+	if (sinA > 1e-5f) {
+		rotAxis = Mul(rotAxis, 1.0f / sinA);
+		// Ease the look-at in over the first quarter of the arc so there is no snap at vanilla max.
+		const float angle = std::atan2(sinA, cosA) * (std::min)(1.0f, s * 4.0f);
+		const float c = std::cos(angle), sn = std::sin(angle);
+		auto rotate = [&](V3 v) {
+			return Add(Add(Mul(v, c), Mul(Cross(rotAxis, v), sn)), Mul(rotAxis, Dot(rotAxis, v) * (1.0f - c)));
+		};
+		RE::NiMatrix3 m = m0;
+		for (int i = 0; i < 3; ++i) {
+			const V3 v = rotate(axis(i));
+			if (columns) {
+				m.entry[0][i] = v.x;
+				m.entry[1][i] = v.y;
+				m.entry[2][i] = v.z;
+			} else {
+				m.entry[i][0] = v.x;
+				m.entry[i][1] = v.y;
+				m.entry[i][2] = v.z;
+			}
 		}
+		newRot = RE::NiQuaternion(m);
 	}
-	const RE::NiQuaternion lookQ(m);
 
 	a_state->translation = RE::NiPoint3(cam.x, cam.y, cam.z);
-	a_state->rotation = Nlerp(_engR, lookQ, s);
+	a_state->rotation = newRot;
 	_restoreNeeded = true;
 
 	_overridePos = a_state->translation;

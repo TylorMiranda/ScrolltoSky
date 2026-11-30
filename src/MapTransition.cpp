@@ -1,6 +1,5 @@
 #include "MapTransition.h"
 
-#include "GameSettings.h"
 #include "Settings.h"
 #include "Zoom.h"
 
@@ -10,20 +9,18 @@ namespace
 	{
 		return std::chrono::duration<float>(d).count();
 	}
+
+	// A notch is judged this long after it arrives: if the camera has not gone lower by then,
+	// it was pressed at the floor.
+	constexpr float kJudgeDelay = 0.3f;
+	// The map's opening animation moves the camera on its own; ignore input this long after open.
+	constexpr float kOpenGrace = 1.0f;
 }
 
 void MapTransition::Init()
 {
-	_iniFloor = GameSettings::GetFloat("fMapWorldMinHeight:MapMenu");
-	if (_iniFloor) {
-		logs::info("map floor from fMapWorldMinHeight = {}", *_iniFloor);
-	} else {
-		logs::info("fMapWorldMinHeight not found; map floor will be detected at runtime");
-	}
-
-	// fMapWorldMaxHeight does not exist on current runtimes, so extra zoom-out is applied
-	// directly to the map camera (see ApplyExtraHeight).
-	logs::info("map extra zoom-out: up to {}x the engine's max height", Settings::Get().mapMaxHeightMultiplier);
+	logs::info("map: scroll return {}, {} notch(es) at the floor", Settings::Get().scrollReturn ? "on" : "off",
+		Settings::Get().returnNotches);
 }
 
 std::optional<float> MapTransition::CameraHeight()
@@ -76,14 +73,11 @@ bool MapTransition::CanOpenMap() const
 		return false;
 	}
 	auto player = RE::PlayerCharacter::GetSingleton();
-	if (!player) {
+	if (!player || !player->GetParentCell()) {
 		return false;
 	}
-	if (!player->GetParentCell()) {
-		return false;
-	}
-	// The map is allowed indoors, as with the vanilla map key, but not while the game has
-	// menu controls switched off (intro sequence, some scenes).
+	// Allowed indoors, as with the vanilla map key, but not while menu controls are switched off
+	// (intro sequence, some scenes).
 	if (auto controls = RE::ControlMap::GetSingleton(); controls && !controls->IsMenuControlsEnabled()) {
 		return false;
 	}
@@ -91,10 +85,7 @@ bool MapTransition::CanOpenMap() const
 		return false;
 	}
 	auto ui = RE::UI::GetSingleton();
-	if (!ui || ui->GameIsPaused()) {
-		return false;
-	}
-	return true;
+	return ui && !ui->GameIsPaused();
 }
 
 void MapTransition::OpenMap()
@@ -103,8 +94,6 @@ void MapTransition::OpenMap()
 	if (!queue) {
 		return;
 	}
-	_openedByUs = true;
-	_forceLowFrames = Settings::Get().startMapZoomedIn ? 4 : 0;
 	queue->AddMessage(RE::MapMenu::MENU_NAME, RE::UI_MESSAGE_TYPE::kShow, nullptr);
 	logs::info("scroll-out: opening world map");
 }
@@ -120,215 +109,123 @@ void MapTransition::OnMenu(bool a_opening)
 		_openTime = Clock::now();
 		_openZ.reset();
 		_zoomMoved = false;
-		_refZ.reset();
-		_stallCount = 0;
-		_minZ.reset();
-		_maxZ.reset();
-		_warnedNoCamera = false;
-		_extra = _extraTarget = 0.0f;
+		_lastMove = _openTime;
+		_pending.clear();
+		_floorNotches = 0;
 		return;
 	}
 
 	_mapOpen = false;
-	_openedByUs = false;
-	_forceLowFrames = 0;
-	_extra = _extraTarget = 0.0f;
+	_pending.clear();
+	_floorNotches = 0;
 
 	if (_closedByUs) {
 		_closedByUs = false;
 		Zoom::Get().RequestReturnFromMap(_landingZoom);
-		logs::info("scroll-in: map closed, returning camera to player");
-	}
-}
-
-void MapTransition::OnMapCameraPreUpdate(RE::MapCameraStates::World* a_state)
-{
-	if (!_mapOpen || _forceLowFrames <= 0) {
-		return;
-	}
-	// Experimental: start the map at its lowest height so the scroll-out reads as one motion.
-	--_forceLowFrames;
-	if (_iniFloor) {
-		a_state->currentPosition.z = *_iniFloor;
+		logs::info("scroll-in: map closed, returning camera to player (zoom {:.2f})", _landingZoom);
 	}
 }
 
 void MapTransition::OnMapWheel(bool a_zoomOut)
 {
 	const auto& cfg = Settings::Get();
-
-	const auto rawZ = CameraHeight();
-	if (!rawZ) {
-		if (!_warnedNoCamera) {
-			_warnedNoCamera = true;
-			logs::info("map camera not ready yet; ignoring wheel input until it is");
-		}
+	if (!cfg.scrollReturn || !_mapOpen) {
 		return;
 	}
-	const float z = *rawZ - _extra;  // engine's own height, without our extra zoom-out
-
-	if (!_openZ) {
-		_openZ = z;
-	} else if (std::abs(z - *_openZ) > 2.0f) {
-		_zoomMoved = true;
-	}
-	_minZ = _minZ ? (std::min)(*_minZ, z) : z;
-	_maxZ = _maxZ ? (std::max)(*_maxZ, z) : z;
-
 	const auto now = Clock::now();
 
-	// Ignore the first second: the map's opening animation moves the camera on its own,
-	// and the notches that opened the map are still arriving.
-	if (Seconds(now - _openTime) < 1.0f) {
-		_refZ = z;
-		_refTime = now;
-		return;
-	}
-
-	// Has the engine stopped moving the camera since the last check (at least 150 ms ago)?
-	auto stalledSinceRef = [&]() -> std::optional<bool> {
-		if (!_refZ || Seconds(now - _refTime) < 0.15f) {
-			return std::nullopt;
-		}
-		const float tol = (std::max)(2.0f, std::abs(z) * 0.002f);
-		const bool  stalled = _zoomMoved && std::abs(z - *_refZ) < tol;  // no movement either way
-		_refZ = z;
-		_refTime = now;
-		return stalled;
-	};
-
 	if (a_zoomOut) {
-		_stallCount = 0;
-		// Past the engine's max height: keep zooming out with our own extra height.
-		const float maxH = _maxZ ? *_maxZ : z;
-		const float extraCap = (cfg.mapMaxHeightMultiplier - 1.0f) * maxH;
-		const float step = 0.15f * maxH;
-		bool        atTop = _extraTarget > 0.0f;
-		if (!atTop) {
-			const auto st = stalledSinceRef();
-			atTop = st.value_or(false) && z >= maxH - (std::max)(2.0f, maxH * 0.002f);
-		}
-		if (atTop && extraCap > 0.0f) {
-			_extraTarget = (std::min)(extraCap, _extraTarget + step);
-			if (cfg.debugLogging) {
-				logs::info("map wheel-out: engine max {:.0f}, extra {:.0f}/{:.0f}", maxH, _extraTarget, extraCap);
-			}
-		} else if (!_refZ) {
-			_refZ = z;
-			_refTime = now;
-		}
+		// Zooming back out cancels any return in progress.
+		_pending.clear();
+		_floorNotches = 0;
 		return;
 	}
 
-	// Zoom in: give back our extra height first.
-	if (_extraTarget > 0.0f) {
-		const float maxH = _maxZ ? *_maxZ : z;
-		_extraTarget = (std::max)(0.0f, _extraTarget - 0.15f * maxH);
-		_refZ = z;
-		_refTime = now;
+	if (Seconds(now - _openTime) < kOpenGrace) {
 		return;
 	}
-
-	if (!cfg.scrollReturn) {
+	const auto z = CameraHeight();
+	if (!z) {
 		return;
 	}
-
-	bool stalled = false;
-	if (_iniFloor && z <= *_iniFloor + std::abs(*_iniFloor) * 0.02f + 10.0f) {
-		stalled = true;
-	} else {
-		const auto st = stalledSinceRef();
-		if (!st) {
-			if (!_refZ) {
-				_refZ = z;
-				_refTime = now;
-			}
-			return;  // too soon to judge; wait for the next notch
-		}
-		// A zoom-in that did not lower the camera means it is at the floor. Panning changes the
-		// floor height with the terrain, so this is judged per check, not against a lowest-seen value.
-		// _zoomMoved keeps a zoom-locked map (A Quality World Map paper version) from reading as "at floor".
-		stalled = *st;
-	}
-
-	if (!stalled) {
-		_stallCount = 0;
-		if (cfg.debugLogging) {
-			logs::info("map wheel-in: z={:.0f} moving", z);
-		}
-		return;
-	}
-
-	if (_stallCount > 0 && Seconds(now - _lastStall) > cfg.overscrollWindow * 2.0f) {
-		_stallCount = 0;
-	}
-	_lastStall = now;
-	++_stallCount;
+	_pending.push_back({ *z, now });
 	if (cfg.debugLogging) {
-		logs::info("map wheel-in: z={:.0f} at floor ({}/{})", z, _stallCount, cfg.returnNotches);
+		logs::info("map wheel-in: z={:.0f} (pending {})", *z, _pending.size());
+	}
+}
+
+void MapTransition::OnMapFrame()
+{
+	if (!_mapOpen) {
+		return;
+	}
+	const auto z = CameraHeight();
+	if (!z) {
+		return;
+	}
+	const auto now = Clock::now();
+
+	// Track camera movement every frame.
+	if (!_openZ) {
+		_openZ = *z;
+		_lastZ = *z;
+	}
+	const float tol = (std::max)(2.0f, std::abs(*z) * 0.001f);
+	if (std::abs(*z - _lastZ) > tol * 0.25f) {
+		_lastMove = now;
+		_lastZ = *z;
+		if (Seconds(now - _openTime) >= kOpenGrace && std::abs(*z - *_openZ) > tol) {
+			_zoomMoved = true;
+		}
 	}
 
-	if (_stallCount >= cfg.returnNotches) {
-		_stallCount = 0;
+	if (_pending.empty()) {
+		return;
+	}
+
+	const auto& cfg = Settings::Get();
+
+	// Judge notches that are old enough. A notch counts as "at the floor" if, kJudgeDelay after it,
+	// the camera is not lower than it was when the notch arrived. Panning can raise the floor with
+	// the terrain, so each notch is judged on its own, never against a lowest-seen height.
+	// _zoomMoved keeps a zoom-locked map (A Quality World Map paper version) from ever counting.
+	std::size_t judged = 0;
+	for (const auto& p : _pending) {
+		if (Seconds(now - p.t) < kJudgeDelay) {
+			break;
+		}
+		++judged;
+		const bool lower = *z < p.z - tol;
+		if (lower || !_zoomMoved) {
+			_floorNotches = 0;
+			continue;
+		}
+		if (_floorNotches > 0 && Seconds(now - _lastFloorNotch) > 2.0f) {
+			_floorNotches = 0;
+		}
+		_lastFloorNotch = now;
+		++_floorNotches;
+		if (cfg.debugLogging) {
+			logs::info("map: notch at floor z={:.0f} ({}/{})", *z, _floorNotches, cfg.returnNotches);
+		}
+	}
+	_pending.erase(_pending.begin(), _pending.begin() + static_cast<std::ptrdiff_t>(judged));
+
+	if (_floorNotches >= cfg.returnNotches) {
+		_floorNotches = 0;
+		_pending.clear();
 		// Land at the distance the player normally plays at, so interiors stay playable.
 		CloseMap(Zoom::Get().RestZoom());
 	}
 }
 
-void MapTransition::EaseExtra()
-{
-	// Called from whichever map hook runs first each frame; at most once per frame.
-	const auto now = Clock::now();
-	const float dt = std::clamp(Seconds(now - _lastEase), 0.0f, 0.1f);
-	if (dt < 0.004f) {
-		return;
-	}
-	_lastEase = now;
-	const float alpha = 1.0f - std::exp(-Settings::Get().smoothing * dt);
-	_extra += (_extraTarget - _extra) * alpha;
-	if (std::abs(_extraTarget - _extra) < 1.0f) {
-		_extra = _extraTarget;
-	}
-}
-
-float MapTransition::ExtraHeight()
-{
-	if (!_mapOpen) {
-		return 0.0f;
-	}
-	EaseExtra();
-	_translationHooked = true;
-	return _extra;
-}
-
-void MapTransition::ApplyExtraHeight(RE::NiNode* a_root)
-{
-	if (!_mapOpen) {
-		return;
-	}
-	EaseExtra();
-
-	// If GetTranslation already fed the extra height into the node this frame, don't add it twice.
-	if (_translationHooked) {
-		_translationHooked = false;
-		return;
-	}
-	if (!a_root || _extra <= 0.0f) {
-		return;
-	}
-	a_root->local.translate.z += _extra;
-	a_root->world.translate.z += _extra;
-	RE::NiUpdateData ud{};
-	a_root->Update(ud);
-}
-
 void MapTransition::CloseMap(float a_landingZoom)
 {
-	auto queue = RE::UIMessageQueue::GetSingleton();
-	if (!queue) {
+	if (_closedByUs) {
 		return;
 	}
-	if (_closedByUs) {
+	auto queue = RE::UIMessageQueue::GetSingleton();
+	if (!queue) {
 		return;
 	}
 	_closedByUs = true;
