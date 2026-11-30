@@ -133,6 +133,7 @@ void Zoom::PreUpdate(RE::ThirdPersonState* a_state)
 
 void Zoom::PostUpdate(RE::ThirdPersonState* a_state)
 {
+	_overrideActive = false;
 	const float e = _current - 1.0f;
 	if (e <= 1e-4f) {
 		return;
@@ -205,6 +206,19 @@ void Zoom::PostUpdate(RE::ThirdPersonState* a_state)
 	a_state->translation = RE::NiPoint3(cam.x, cam.y, cam.z);
 	a_state->rotation = Nlerp(a_state->rotation, lookQ, s);
 
+	_overridePos = a_state->translation;
+	_overrideRot = a_state->rotation;
+	_lookF[0] = f.x; _lookF[1] = f.y; _lookF[2] = f.z;
+	_lookR[0] = r.x; _lookR[1] = r.y; _lookR[2] = r.z;
+	_lookU[0] = u.x; _lookU[1] = u.y; _lookU[2] = u.z;
+	_blend = s;
+	_overrideActive = true;
+
+	// If the state already pushed its result onto the camera node during Update, overwrite it now.
+	if (a_state->camera && a_state->camera->cameraRoot) {
+		ApplyToNode(a_state->camera->cameraRoot.get());
+	}
+
 	if (cfg.debugLogging) {
 		const auto now = Clock::now();
 		if (now - _lastLog > std::chrono::seconds(1)) {
@@ -213,4 +227,49 @@ void Zoom::PostUpdate(RE::ThirdPersonState* a_state)
 				_current, e, dist, d0, pitch * 57.29578f, columns ? "col" : "row");
 		}
 	}
+}
+
+void Zoom::ApplyToNode(RE::NiNode* a_root) const
+{
+	if (!_overrideActive || !a_root) {
+		return;
+	}
+
+	// Detect this node's axis convention from where it currently faces.
+	const auto& m0 = a_root->world.rotate;
+	const V3    fwdCol{ m0.entry[0][1], m0.entry[1][1], m0.entry[2][1] };
+	const V3    fwdRow{ m0.entry[1][0], m0.entry[1][1], m0.entry[1][2] };
+	const V3    want{ _lookF[0], _lookF[1], _lookF[2] };
+	const bool  columns = Dot(fwdCol, want) >= Dot(fwdRow, want);
+
+	const V3 r{ _lookR[0], _lookR[1], _lookR[2] };
+	const V3 u{ _lookU[0], _lookU[1], _lookU[2] };
+	const V3 axes[3] = { r, want, u };
+
+	RE::NiMatrix3 m;
+	for (int i = 0; i < 3; ++i) {
+		const V3& a = axes[i];
+		if (columns) {
+			m.entry[0][i] = a.x;
+			m.entry[1][i] = a.y;
+			m.entry[2][i] = a.z;
+		} else {
+			m.entry[i][0] = a.x;
+			m.entry[i][1] = a.y;
+			m.entry[i][2] = a.z;
+		}
+	}
+
+	// Blend from the engine's orientation into the look-at near the start of the arc.
+	const RE::NiQuaternion q0(m0);
+	const RE::NiQuaternion q1(m);
+	const RE::NiQuaternion q = Nlerp(q0, q1, _blend);
+
+	a_root->local.translate = _overridePos;
+	a_root->local.rotate = q.ToRotation();
+	a_root->world.translate = _overridePos;
+	a_root->world.rotate = a_root->local.rotate;
+
+	RE::NiUpdateData ud{};
+	a_root->Update(ud);
 }

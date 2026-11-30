@@ -1,3 +1,4 @@
+#include "CursorLock.h"
 #include "Events.h"
 #include "Hooks.h"
 #include "MapTransition.h"
@@ -13,6 +14,7 @@ namespace
 			Zoom::Get().Init();
 			MapTransition::Get().Init();
 			Events::Install();
+			CursorLock::Start();
 		}
 	}
 }
@@ -22,7 +24,7 @@ SKSE_PLUGIN_LOAD(const SKSE::LoadInterface* a_skse)
 	SKSE::Init(a_skse);
 
 	const auto ver = a_skse->RuntimeVersion();
-	logs::info("Scroll to Sky v0.2.0 loading on Skyrim {}", ver.string());
+	logs::info("Scroll to Sky v0.2.1 loading on Skyrim {}", ver.string());
 
 	Settings::Get().Load();
 	Hooks::Install();

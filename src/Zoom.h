@@ -30,6 +30,14 @@ public:
 	// After our own map close: next update places the camera at a_zoom (u), no easing.
 	void RequestReturnFromMap(float a_zoom);
 
+	// Arc override for this frame, used by the GetTranslation/GetRotation hooks.
+	[[nodiscard]] bool                    OverrideActive() const { return _overrideActive; }
+	[[nodiscard]] const RE::NiPoint3&     OverridePos() const { return _overridePos; }
+	[[nodiscard]] const RE::NiQuaternion& OverrideRot() const { return _overrideRot; }
+
+	// Writes the arc camera straight onto a camera root node and updates its children.
+	void ApplyToNode(RE::NiNode* a_root) const;
+
 private:
 	float _min = 0.0f;
 	float _vanillaMaxDist = 600.0f;
@@ -42,4 +50,10 @@ private:
 	float _returnZoom = kMax;
 	Clock::time_point _lastUpdate{};
 	Clock::time_point _lastLog{};
+
+	bool             _overrideActive = false;
+	RE::NiPoint3     _overridePos{};
+	RE::NiQuaternion _overrideRot{};
+	float            _lookF[3]{}, _lookR[3]{}, _lookU[3]{};  // look basis for node writes
+	float            _blend = 0.0f;
 };

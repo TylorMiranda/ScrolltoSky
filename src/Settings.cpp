@@ -96,6 +96,8 @@ void Settings::Load()
 	getB("return.bscrollreturn", scrollReturn);
 	getI("return.ireturnnotches", returnNotches);
 
+	getB("window.blockcursor", lockCursor);
+
 	getB("debug.bdebuglogging", debugLogging);
 
 	zoomStep = (std::clamp)(zoomStep, 0.005f, 0.5f);
@@ -108,7 +110,7 @@ void Settings::Load()
 	mapMaxHeightMultiplier = (std::clamp)(mapMaxHeightMultiplier, 1.0f, 10.0f);
 	returnNotches = (std::max)(returnNotches, 1);
 
-	logs::info("settings: step={} scaling={} smoothing={} maxMult={} extStep={} arcPitch={} map={} overscroll={} mapMaxMult={} scrollReturn={} debug={}",
+	logs::info("settings: step={} scaling={} smoothing={} maxMult={} extStep={} arcPitch={} map={} overscroll={} mapMaxMult={} scrollReturn={} lockCursor={} debug={}",
 		zoomStep, distanceScaling, smoothing, maxZoomMultiplier, extendedStep, arcMaxPitch,
-		enableMapTransition, overscrollNotches, mapMaxHeightMultiplier, scrollReturn, debugLogging);
+		enableMapTransition, overscrollNotches, mapMaxHeightMultiplier, scrollReturn, lockCursor, debugLogging);
 }

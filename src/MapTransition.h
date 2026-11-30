@@ -22,6 +22,10 @@ public:
 	void OnMapCameraPreUpdate(RE::MapCameraStates::World* a_state);
 	void OnMenu(bool a_opening);
 
+	// Extra zoom-out past the engine's max map height.
+	float ExtraHeight();                      // from World::GetTranslation; marks the frame as handled
+	void  ApplyExtraHeight(RE::NiNode* a_root);  // from MapCamera::Update; eases and applies if not handled
+
 	[[nodiscard]] bool MapOpen() const { return _mapOpen; }
 
 private:
@@ -31,6 +35,7 @@ private:
 
 	// Height of the rendered map camera (MapMenu's camera root node), if the map is up.
 	static std::optional<float> CameraHeight();
+	void                        EaseExtra();
 
 	// third-person overscroll
 	int               _outCount = 0;
@@ -52,4 +57,11 @@ private:
 	int                  _stallCount = 0;
 	Clock::time_point    _lastStall{};
 	bool                 _warnedNoCamera = false;
+	Clock::time_point    _openTime{};
+	std::optional<float> _minZ;
+	std::optional<float> _maxZ;
+	float                _extra = 0.0f;
+	float                _extraTarget = 0.0f;
+	bool                 _translationHooked = false;
+	Clock::time_point    _lastEase{};
 };

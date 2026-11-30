@@ -24,6 +24,9 @@ struct Settings
 	bool  scrollReturn = true;        // scroll in past the map's lowest height returns to the player
 	int   returnNotches = 2;          // stalled zoom-in notches at the map floor before closing
 
+	// [Window]
+	bool  lockCursor = true;          // keep the cursor inside the game window while Skyrim is focused
+
 	// [Debug]
 	bool  debugLogging = true;
 
