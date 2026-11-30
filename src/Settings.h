@@ -12,9 +12,10 @@ struct Settings
 	float cameraTilt = 8.0f;          // tilt the view down this many degrees
 
 	// [Arc]  extended range past vanilla max (plugin-driven)
-	float maxZoomMultiplier = 5.0f;   // max distance before the map, as a multiple of vanilla max
+	float arcEndHeight = 25000.0f;    // camera height above the character at the end (overhead)
 	float extendedStep = 0.125f;      // fraction of the extended range per notch (8 notches)
-	float arcMaxPitch = 60.0f;        // degrees the camera looks down at full extension
+	float arcMaxPitch = 90.0f;        // degrees the camera looks down at the end (90 = straight down)
+	float arcPitchCurve = 3.0f;       // how sharply the tilt speeds up toward the end (0 = even)
 
 	// [Map]
 	bool  enableMapTransition = true;

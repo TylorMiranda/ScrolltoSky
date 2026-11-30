@@ -5,7 +5,7 @@
 // Zoom position u runs from fMinCurrentZoom to 2.0:
 //   u in [min, 1]  vanilla range. Written into ThirdPersonState zoom offsets; the engine places the camera.
 //   u in (1, 2]    extended range. The engine stays at vanilla max, and after its Update the plugin
-//                  moves the camera out to maxZoomMultiplier x vanilla distance on an arc: higher and
+//                  swings the camera up like a pendulum to fArcEndHeight, looking straight down at the end: higher and
 //                  pitched further down the farther out it goes.
 class Zoom
 {

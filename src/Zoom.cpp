@@ -52,7 +52,7 @@ void Zoom::Init()
 	_vanillaMaxDist = GameSettings::GetFloat("fVanityModeMaxDist:Camera").value_or(600.0f);
 	_min = GameSettings::GetFloat("fMinCurrentZoom:Camera").value_or(0.0f);
 	logs::info("vanilla max distance (fVanityModeMaxDist) = {}, extended max = {}, zoom floor = {}",
-		_vanillaMaxDist, _vanillaMaxDist * Settings::Get().maxZoomMultiplier, _min);
+		_vanillaMaxDist, Settings::Get().arcEndHeight, _min);
 }
 
 void Zoom::OnWheel(bool a_zoomOut)
@@ -228,16 +228,19 @@ void Zoom::PostUpdate(RE::ThirdPersonState* a_state)
 		pos = Add(engPos, V3{ 0, 0, lift });
 		pitch = (std::min)(pitch0 + tilt, 1.4f);
 	} else {
-		// Arc: orbit the player at a distance and pitch set only by zoom and look direction.
-		const float s = Smoothstep(e);
-		const float maxDist = _vanillaMaxDist * cfg.maxZoomMultiplier;
-		const float dist = _vanillaMaxDist + (maxDist - _vanillaMaxDist) * s;
+		// Pendulum: the camera swings up and over the player. Distance grows by the same factor
+		// every notch (vanilla max -> fArcEndHeight), and the downward tilt speeds up toward the
+		// end so the last notches put the camera straight overhead.
+		const float endDist = (std::max)(cfg.arcEndHeight, _vanillaMaxDist);
+		const float dist = _vanillaMaxDist * std::pow(endDist / _vanillaMaxDist, e);
+		const float k = cfg.arcPitchCurve;
+		const float tiltT = k > 0.01f ? (std::exp(k * e) - 1.0f) / (std::exp(k) - 1.0f) : e;
 		const float pitchStart = (std::min)(pitch0 + tilt, 1.4f);
 		const float pitchEnd = (std::max)(cfg.arcMaxPitch * 0.01745329252f, pitchStart);
-		pitch = pitchStart + (pitchEnd - pitchStart) * s;
+		pitch = pitchStart + (pitchEnd - pitchStart) * tiltT;
 
 		const V3 focus = Add(head, V3{ 0, 0, lift });
-		const V3 lookDir = Norm(Sub(Mul(horiz, std::cos(pitch)), V3{ 0, 0, std::sin(pitch) }));
+		const V3 lookDir = Sub(Mul(horiz, std::cos(pitch)), V3{ 0, 0, std::sin(pitch) });
 		const V3 orbit = Sub(focus, Mul(lookDir, dist));
 
 		// Ease from the engine's (possibly collided) camera into the orbit over the first quarter
@@ -257,8 +260,9 @@ void Zoom::PostUpdate(RE::ThirdPersonState* a_state)
 	}
 
 	// Rotation: built from yaw and pitch only (no roll), in the engine's own layout.
+	// Right comes from the yaw alone, so looking straight down still has a defined heading.
 	const V3 fwd = Norm(Sub(Mul(horiz, std::cos(pitch)), V3{ 0, 0, std::sin(pitch) }));
-	const V3 rightW = Norm(Cross(fwd, V3{ 0, 0, 1 }));
+	const V3 rightW = Norm(Cross(horiz, V3{ 0, 0, 1 }));
 	const V3 upW = Cross(rightW, fwd);
 	const V3 axes[3] = { Mul(rightW, _rightSign), fwd, Mul(upW, _upSign) };
 	RE::NiMatrix3 m;
@@ -294,8 +298,8 @@ void Zoom::PostUpdate(RE::ThirdPersonState* a_state)
 		const auto now = Clock::now();
 		if (now - _lastLog > std::chrono::seconds(1)) {
 			_lastLog = now;
-			logs::info("camera: u={:.3f} e={:.3f} pitch={:.1f}deg engine pitch={:.1f}deg dist={:.0f} indoors={}",
-				_current, e, pitch * 57.29578f, pitch0 * 57.29578f, Len(Sub(pos, head)), indoors);
+			logs::info("camera: u={:.3f} e={:.3f} pitch={:.1f}deg engine pitch={:.1f}deg dist={:.0f} z={:.0f} indoors={}",
+				_current, e, pitch * 57.29578f, pitch0 * 57.29578f, Len(Sub(pos, head)), pos.z, indoors);
 		}
 	}
 }
