@@ -38,6 +38,13 @@ public:
 	// Writes the arc camera straight onto a camera root node and updates its children.
 	void ApplyToNode(RE::NiNode* a_root) const;
 
+	// Zoom the player last rested at (no wheel input for a moment), within the vanilla range.
+	// Coming back from the map lands here so tight interiors stay playable.
+	[[nodiscard]] float RestZoom() const { return _restZoom; }
+
+	// Highest zoom reachable here: the arc is skipped indoors.
+	[[nodiscard]] float MaxZoomHere() const;
+
 private:
 	float _min = 0.0f;
 	float _vanillaMaxDist = 600.0f;
@@ -54,6 +61,18 @@ private:
 	bool             _overrideActive = false;
 	RE::NiPoint3     _overridePos{};
 	RE::NiQuaternion _overrideRot{};
-	float            _lookF[3]{}, _lookR[3]{}, _lookU[3]{};  // look basis for node writes
-	float            _blend = 0.0f;
+
+	// Engine's own camera result, restored before the next engine Update so its smoothing
+	// never feeds on our arc values (that feedback caused the drifting pitch in v0.2.1).
+	RE::NiPoint3     _engT{};
+	RE::NiQuaternion _engR{};
+	bool             _restoreNeeded = false;
+
+	// Matrix axis convention, detected from the engine's own rotation and then locked
+	// (re-detecting every frame flipped it mid-arc and spun the camera in v0.2.1).
+	bool _convLocked = false;
+	bool _columns = true;
+
+	float             _restZoom = 0.5f;
+	Clock::time_point _lastWheel{};
 };

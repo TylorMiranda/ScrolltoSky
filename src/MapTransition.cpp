@@ -79,8 +79,12 @@ bool MapTransition::CanOpenMap() const
 	if (!player) {
 		return false;
 	}
-	auto cell = player->GetParentCell();
-	if (!cell || !cell->IsExteriorCell() || !player->GetWorldspace()) {
+	if (!player->GetParentCell()) {
+		return false;
+	}
+	// The map is allowed indoors, as with the vanilla map key, but not while the game has
+	// menu controls switched off (intro sequence, some scenes).
+	if (auto controls = RE::ControlMap::GetSingleton(); controls && !controls->IsMenuControlsEnabled()) {
 		return false;
 	}
 	if (Settings::Get().blockInCombat && player->IsInCombat()) {
@@ -120,6 +124,7 @@ void MapTransition::OnMenu(bool a_opening)
 		_stallCount = 0;
 		_minZ.reset();
 		_maxZ.reset();
+		_warnedNoCamera = false;
 		_extra = _extraTarget = 0.0f;
 		return;
 	}
@@ -156,7 +161,7 @@ void MapTransition::OnMapWheel(bool a_zoomOut)
 	if (!rawZ) {
 		if (!_warnedNoCamera) {
 			_warnedNoCamera = true;
-			logs::warn("map camera height unavailable; map zoom features disabled this session");
+			logs::info("map camera not ready yet; ignoring wheel input until it is");
 		}
 		return;
 	}
@@ -186,7 +191,7 @@ void MapTransition::OnMapWheel(bool a_zoomOut)
 			return std::nullopt;
 		}
 		const float tol = (std::max)(2.0f, std::abs(z) * 0.002f);
-		const bool  stalled = _zoomMoved && std::abs(z - *_refZ) < tol;
+		const bool  stalled = _zoomMoved && std::abs(z - *_refZ) < tol;  // no movement either way
 		_refZ = z;
 		_refTime = now;
 		return stalled;
@@ -240,9 +245,10 @@ void MapTransition::OnMapWheel(bool a_zoomOut)
 			}
 			return;  // too soon to judge; wait for the next notch
 		}
-		// Only the bottom counts: the camera must also be at the lowest height seen this visit.
+		// A zoom-in that did not lower the camera means it is at the floor. Panning changes the
+		// floor height with the terrain, so this is judged per check, not against a lowest-seen value.
 		// _zoomMoved keeps a zoom-locked map (A Quality World Map paper version) from reading as "at floor".
-		stalled = *st && _minZ && z <= *_minZ + (std::max)(2.0f, std::abs(z) * 0.002f);
+		stalled = *st;
 	}
 
 	if (!stalled) {
@@ -264,8 +270,8 @@ void MapTransition::OnMapWheel(bool a_zoomOut)
 
 	if (_stallCount >= cfg.returnNotches) {
 		_stallCount = 0;
-		// Land at full extended third-person distance; scrolling in continues in gameplay.
-		CloseMap(Zoom::kMax);
+		// Land at the distance the player normally plays at, so interiors stay playable.
+		CloseMap(Zoom::Get().RestZoom());
 	}
 }
 

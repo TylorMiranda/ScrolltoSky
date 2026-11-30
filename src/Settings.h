@@ -16,7 +16,7 @@ struct Settings
 	bool  enableMapTransition = true;
 	int   overscrollNotches = 2;      // extra notches past max zoom before the map opens
 	float overscrollWindow = 0.8f;    // seconds; notches must land inside this window
-	float mapMaxHeightMultiplier = 2.5f;  // raises the map's zoom-out limit (fMapWorldMaxHeight)
+	float mapMaxHeightMultiplier = 1.0f;  // extra map zoom-out (off; full-map view to be redesigned)
 	bool  startMapZoomedIn = false;   // experimental
 	bool  blockInCombat = false;
 

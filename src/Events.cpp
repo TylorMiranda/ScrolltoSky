@@ -74,7 +74,8 @@ namespace
 			if (ui->GameIsPaused() || ui->IsMenuOpen(RE::Console::MENU_NAME) || !PlayerInThirdPerson()) {
 				return;
 			}
-			if (auto controls = RE::ControlMap::GetSingleton(); controls && !controls->IsMovementControlsEnabled()) {
+			if (auto controls = RE::ControlMap::GetSingleton();
+				controls && (!controls->IsMovementControlsEnabled() || !controls->IsWheelZoomControlsEnabled())) {
 				return;
 			}
 			Zoom::Get().OnWheel(a_zoomOut);
