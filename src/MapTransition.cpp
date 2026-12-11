@@ -170,7 +170,7 @@ void MapTransition::OnMapFrame()
 		_openZ = *z;
 		_lastZ = *z;
 	}
-	const float tol = (std::max)(2.0f, std::abs(*z) * 0.001f);
+	const float tol = (std::max)(2.0f, std::abs(*z) * 0.0002f);
 	if (std::abs(*z - _lastZ) > tol * 0.25f) {
 		_lastMove = now;
 		_lastZ = *z;

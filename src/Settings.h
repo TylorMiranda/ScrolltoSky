@@ -10,6 +10,7 @@ struct Settings
 	// [Camera]  normal third person
 	float cameraHeight = 30.0f;       // raise the camera this many units (half indoors)
 	float cameraTilt = 8.0f;          // tilt the view down this many degrees
+	float cameraSide = 0.0f;          // 0 = centered behind the character, 1 = vanilla over-the-shoulder
 
 	// [Arc]  extended range past vanilla max (plugin-driven)
 	float arcEndHeight = 25000.0f;    // camera height above the character at the end (overhead)

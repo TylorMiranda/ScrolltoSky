@@ -221,6 +221,14 @@ void Zoom::PostUpdate(RE::ThirdPersonState* a_state)
 	const float pitch0 = std::asin(std::clamp(-fwd0.z, -1.0f, 1.0f));  // positive = looking down
 
 	const float lift = cfg.cameraHeight * (indoors ? 0.5f : 1.0f);
+
+	// Better-third-person framing: move the engine's over-the-shoulder camera sideways onto the
+	// line behind the character (fCameraSide 0 = centered, 1 = vanilla shoulder), then raise it.
+	// The sideways offset is measured, not read from settings, so it follows whatever the engine
+	// (or another camera INI) uses.
+	const V3    yawRight = Norm(Cross(horiz, V3{ 0, 0, 1 }));
+	const float lateral = Dot(Sub(engPos, head), yawRight);
+	const V3    framed = Add(Sub(engPos, Mul(yawRight, lateral * (1.0f - cfg.cameraSide))), V3{ 0, 0, lift });
 	const float tilt = cfg.cameraTilt * 0.01745329252f;
 	const float e = (std::max)(0.0f, _current - 1.0f);
 
@@ -228,7 +236,7 @@ void Zoom::PostUpdate(RE::ThirdPersonState* a_state)
 	float pitch;
 	if (e <= 1e-4f) {
 		// Normal third person: the engine's camera (with its collision), raised and tilted down.
-		pos = Add(engPos, V3{ 0, 0, lift });
+		pos = framed;
 		pitch = (std::min)(pitch0 + tilt, 1.4f);
 	} else {
 		// Pendulum: the camera swings up and over the player. Distance grows by the same factor
@@ -249,7 +257,7 @@ void Zoom::PostUpdate(RE::ThirdPersonState* a_state)
 		// Ease from the engine's (possibly collided) camera into the orbit over the first quarter
 		// of the arc. After that the orbit is fully independent of engine collision.
 		const float b = Smoothstep((std::min)(1.0f, e * 4.0f));
-		const V3    start = Add(engPos, V3{ 0, 0, lift });
+		const V3    start = framed;
 		pos = Add(start, Mul(Sub(orbit, start), b));
 
 		// Stay above the ground.
@@ -301,8 +309,8 @@ void Zoom::PostUpdate(RE::ThirdPersonState* a_state)
 		const auto now = Clock::now();
 		if (now - _lastLog > std::chrono::seconds(1)) {
 			_lastLog = now;
-			logs::info("camera: u={:.3f} e={:.3f} pitch={:.1f}deg engine pitch={:.1f}deg dist={:.0f} z={:.0f} indoors={}",
-				_current, e, pitch * 57.29578f, pitch0 * 57.29578f, Len(Sub(pos, head)), pos.z, indoors);
+			logs::info("camera: u={:.3f} e={:.3f} pitch={:.1f}deg engine pitch={:.1f}deg dist={:.0f} z={:.0f} side={:.0f} indoors={}",
+				_current, e, pitch * 57.29578f, pitch0 * 57.29578f, Len(Sub(pos, head)), pos.z, lateral, indoors);
 		}
 	}
 }
