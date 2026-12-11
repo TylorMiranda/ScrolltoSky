@@ -12,6 +12,9 @@ struct Settings
 	float cameraTilt = 8.0f;          // tilt the view down this many degrees
 	float cameraSide = 0.0f;          // 0 = centered behind the character, 1 = vanilla over-the-shoulder
 
+	// [MAPHOLD]
+	int matchMapZoom = 1;             // 0 off, 1 when MAPHOLD.esp is loaded, 2 any map
+
 	// [Arc]  extended range past vanilla max (plugin-driven)
 	float arcEndHeight = 25000.0f;    // camera height above the character at the end (overhead)
 	float extendedStep = 0.125f;      // fraction of the extended range per notch (8 notches)

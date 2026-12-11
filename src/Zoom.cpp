@@ -160,6 +160,16 @@ void Zoom::PreUpdate(RE::ThirdPersonState* a_state)
 	_lastWritten = engineZoom;
 }
 
+int Zoom::ThirdPersonNotches() const
+{
+	const auto& cfg = Settings::Get();
+	int         n = 0;
+	for (float u = _min; u < 1.0f - 1e-4f && n < 200; ++n) {
+		u += cfg.zoomStep * (1.0f + cfg.distanceScaling * (std::max)(u, 0.0f));
+	}
+	return n + static_cast<int>(std::ceil(1.0f / cfg.extendedStep - 1e-4f));
+}
+
 void Zoom::PostUpdate(RE::ThirdPersonState* a_state)
 {
 	_overrideActive = false;

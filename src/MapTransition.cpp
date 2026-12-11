@@ -1,5 +1,6 @@
 #include "MapTransition.h"
 
+#include "MapZoomMatch.h"
 #include "Settings.h"
 #include "Zoom.h"
 
@@ -112,10 +113,12 @@ void MapTransition::OnMenu(bool a_opening)
 		_lastMove = _openTime;
 		_pending.clear();
 		_floorNotches = 0;
+		MapZoomMatch::Get().OnMapOpen();
 		return;
 	}
 
 	_mapOpen = false;
+	MapZoomMatch::Get().OnMapClose();
 	_pending.clear();
 	_floorNotches = 0;
 
@@ -129,7 +132,13 @@ void MapTransition::OnMenu(bool a_opening)
 void MapTransition::OnMapWheel(bool a_zoomOut)
 {
 	const auto& cfg = Settings::Get();
-	if (!cfg.scrollReturn || !_mapOpen) {
+	if (!_mapOpen) {
+		return;
+	}
+	if (const auto mz = CameraHeight()) {
+		MapZoomMatch::Get().OnMapWheel(a_zoomOut, *mz);
+	}
+	if (!cfg.scrollReturn) {
 		return;
 	}
 	const auto now = Clock::now();
@@ -164,6 +173,7 @@ void MapTransition::OnMapFrame()
 		return;
 	}
 	const auto now = Clock::now();
+	MapZoomMatch::Get().OnMapFrame(*z);
 
 	// Track camera movement every frame.
 	if (!_openZ) {

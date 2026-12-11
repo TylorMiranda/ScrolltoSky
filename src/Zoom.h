@@ -40,6 +40,8 @@ public:
 
 	// Zoom the player last rested at (no wheel input for a moment), within the vanilla range.
 	// Coming back from the map lands here so tight interiors stay playable.
+	// Wheel notches from closest third person to the end of the pendulum, with current settings.
+	[[nodiscard]] int ThirdPersonNotches() const;
 	[[nodiscard]] float RestZoom() const { return _restZoom; }
 
 	// Highest zoom reachable here: the arc is skipped indoors.

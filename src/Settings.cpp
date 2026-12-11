@@ -86,6 +86,7 @@ void Settings::Load()
 	getF("camera.fcameratilt", cameraTilt);
 	getF("camera.fcameraside", cameraSide);
 
+	getI("maphold.imatchmapzoom", matchMapZoom);
 	getF("arc.farcendheight", arcEndHeight);
 	getF("arc.farcpitchcurve", arcPitchCurve);
 	getF("arc.fextendedstep", extendedStep);
@@ -109,6 +110,7 @@ void Settings::Load()
 	cameraHeight = (std::clamp)(cameraHeight, 0.0f, 200.0f);
 	cameraTilt = (std::clamp)(cameraTilt, 0.0f, 30.0f);
 	cameraSide = (std::clamp)(cameraSide, 0.0f, 1.0f);
+	matchMapZoom = (std::clamp)(matchMapZoom, 0, 2);
 	arcEndHeight = (std::clamp)(arcEndHeight, 1000.0f, 100000.0f);
 	arcPitchCurve = (std::clamp)(arcPitchCurve, 0.0f, 8.0f);
 	extendedStep = (std::clamp)(extendedStep, 0.02f, 1.0f);
