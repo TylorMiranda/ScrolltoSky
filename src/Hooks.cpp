@@ -43,12 +43,12 @@ namespace
 	{
 		static void thunk(RE::ThirdPersonState* a_this, RE::NiQuaternion& a_out)
 		{
+			// Pass the engine's own rotation through untouched. The game copies this rotation
+			// back into the player's look angle; returning our camera rotation here fed our tilt
+			// back into the next frame (v0.2.5: tilt ratcheted to the clamp, and straight-down
+			// frames alternated with the vanilla camera, the flicker at the last notch).
+			// The camera we draw is set on the camera node in PlayerCamera::Update instead.
 			func(a_this, a_out);
-			if (Zoom::Get().OverrideActive()) {
-				static bool fired = false;
-				FiredOnce(fired, "ThirdPersonState::GetRotation (arc)");
-				a_out = Zoom::Get().OverrideRot();
-			}
 		}
 		static inline REL::Relocation<decltype(thunk)> func;
 	};

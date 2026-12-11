@@ -211,10 +211,13 @@ void Zoom::PostUpdate(RE::ThirdPersonState* a_state)
 	// built from the look direction and the player, never from where collision pushed the camera.
 	const V3 fwd0 = Norm(ax(1));
 	V3       horiz{ fwd0.x, fwd0.y, 0.0f };
-	if (Len(horiz) < 1e-3f) {
-		return;  // looking straight up or down; leave the engine camera alone
+	if (Len(horiz) > 1e-3f) {
+		horiz = Norm(horiz);
+		_lastHorizX = horiz.x;
+		_lastHorizY = horiz.y;
+	} else {
+		horiz = V3{ _lastHorizX, _lastHorizY, 0.0f };  // engine looking straight up or down: keep the last heading, never skip a frame
 	}
-	horiz = Norm(horiz);
 	const float pitch0 = std::asin(std::clamp(-fwd0.z, -1.0f, 1.0f));  // positive = looking down
 
 	const float lift = cfg.cameraHeight * (indoors ? 0.5f : 1.0f);

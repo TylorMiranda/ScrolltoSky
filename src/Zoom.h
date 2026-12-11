@@ -74,6 +74,8 @@ private:
 	bool  _columns = true;
 	float _rightSign = 1.0f;
 	float _upSign = 1.0f;
+	float _lastHorizX = 1.0f;
+	float _lastHorizY = 0.0f;
 
 	float             _restZoom = 0.5f;
 	Clock::time_point _lastWheel{};
