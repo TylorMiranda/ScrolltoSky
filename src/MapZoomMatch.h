@@ -2,7 +2,7 @@
 
 #include "ZoomCalibrator.h"
 
-// MAPHOLD patch: make the world map's wheel zoom cover its height range in the same number of
+// Works with any world map mod: makes the world map's wheel zoom cover its height range in the same number of
 // notches as the third-person zoom (vanilla range plus the pendulum), so both feel the same.
 // The map's per-notch distance is set by fMapZoomMouseSpeed:MapMenu. Its unit is not documented,
 // so ZoomCalibrator measures it, and the result is saved and reused next session.
@@ -21,6 +21,9 @@ public:
 	void OnMapFrame(float a_z);
 	void OnMapClose();
 
+	// The open map has no height range at all, so its zoom is locked (paper-style maps).
+	[[nodiscard]] bool ZoomLocked() const { return _configured && _range <= 1.0f; }
+
 private:
 	void Configure();  // reads the open map's height range; called until the map has a worldspace
 	void ApplySpeed();
@@ -28,6 +31,7 @@ private:
 
 	bool  _active = false;
 	bool  _configured = false;       // height range read for this map visit
+	float _range = 0.0f;             // height range of the open map
 	float _iniSpeed = 0.0f;          // fMapZoomMouseSpeed as the user's INIs set it
 	float _speed = 0.0f;             // value in effect now
 	float _targetPerNotch = 0.0f;    // map units per notch we want, 0 = unknown

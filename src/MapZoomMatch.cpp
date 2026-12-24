@@ -23,15 +23,6 @@ namespace
 		return dir ? *dir / "ScrollToSky_MapZoom.txt" : std::filesystem::path{};
 	}
 
-	// MAPHOLD.esp is a light plugin. The game also lists plugins that are present but not enabled;
-	// those have compile index 0xFF.
-	bool MapholdLoaded()
-	{
-		auto data = RE::TESDataHandler::GetSingleton();
-		auto file = data ? data->LookupModByName("MAPHOLD.esp") : nullptr;
-		return file && file->GetCompileIndex() != 0xFF;
-	}
-
 	float HeightRange(const RE::TESWorldSpace* a_ws)
 	{
 		const auto& cam = a_ws->worldMapData.cameraData;
@@ -41,10 +32,8 @@ namespace
 
 void MapZoomMatch::Init()
 {
-	const auto& cfg = Settings::Get();
-	const bool  maphold = MapholdLoaded();
-	_active = cfg.matchMapZoom == 2 || (cfg.matchMapZoom == 1 && maphold);
-	logs::info("map zoom match: {} (MAPHOLD {})", _active ? "on" : "off", maphold ? "loaded" : "not loaded");
+	_active = Settings::Get().matchMapZoom;
+	logs::info("map zoom match: {}", _active ? "on" : "off");
 	if (!_active) {
 		return;
 	}
@@ -93,12 +82,14 @@ void MapZoomMatch::Configure()
 		ws = ws->parentWorld;
 	}
 
-	const float range = HeightRange(ws);
+	_range = HeightRange(ws);
 	const int   notches = Zoom::Get().ThirdPersonNotches();
-	if (range > 0.0f && notches > 0) {
-		_targetPerNotch = range / static_cast<float>(notches);
+	if (_range > 1.0f && notches > 0) {
+		_targetPerNotch = _range / static_cast<float>(notches);
 	}
-	ApplySpeed();
+	if (_active) {
+		ApplySpeed();
+	}
 	if (Settings::Get().debugLogging) {
 		const auto& cam = ws->worldMapData.cameraData;
 		logs::info("map zoom match: worldspace {:08X} heights {:.0f}-{:.0f}, third person {} notches, target {:.0f} per notch, speed {:.3f}",
@@ -118,6 +109,7 @@ void MapZoomMatch::ApplySpeed()
 void MapZoomMatch::OnMapOpen()
 {
 	_configured = false;
+	_range = 0.0f;
 	_targetPerNotch = 0.0f;
 	_calibrator.Reset();
 }
@@ -131,13 +123,10 @@ void MapZoomMatch::OnMapWheel(bool a_zoomOut, float a_z)
 
 void MapZoomMatch::OnMapFrame(float a_z)
 {
-	if (!_active) {
-		return;
-	}
 	if (!_configured) {
 		Configure();
 	}
-	if (_calibrator.OnFrame(a_z, Now(), _speed)) {
+	if (_active && _calibrator.OnFrame(a_z, Now(), _speed)) {
 		ApplySpeed();
 		Save();
 		logs::info("map zoom match: calibrated, gain {:.1f}, {} set to {:.3f}", _calibrator.Gain(), kSetting, _speed);

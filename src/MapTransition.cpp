@@ -199,7 +199,8 @@ void MapTransition::OnMapFrame()
 	// Judge notches that are old enough. A notch counts as "at the floor" if, kJudgeDelay after it,
 	// the camera is not lower than it was when the notch arrived. Panning can raise the floor with
 	// the terrain, so each notch is judged on its own, never against a lowest-seen height.
-	// _zoomMoved keeps a zoom-locked map (A Quality World Map paper version) from ever counting.
+	// Nothing counts until the height has been seen to change this visit, except on a map with no
+	// height range: its zoom is locked, so scrolling in can only mean going back to the player.
 	std::size_t judged = 0;
 	for (const auto& p : _pending) {
 		if (Seconds(now - p.t) < kJudgeDelay) {
@@ -207,7 +208,7 @@ void MapTransition::OnMapFrame()
 		}
 		++judged;
 		const bool lower = *z < p.z - tol;
-		if (lower || !_zoomMoved) {
+		if (lower || (!_zoomMoved && !MapZoomMatch::Get().ZoomLocked())) {
 			_floorNotches = 0;
 			continue;
 		}
