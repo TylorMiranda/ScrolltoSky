@@ -18,11 +18,11 @@ public:
 	void Init();                                  // after data load
 	void OnMapOpen();
 	void OnMapWheel(bool a_zoomOut, float a_z);   // wheel notches once the opening animation is over
-	void OnMapFrame(float a_z);
+	void OnMapFrame(float a_z, bool a_limitsChanged);
 	void OnMapClose();
 
 	// The open map has no height range at all, so its zoom is locked (paper-style maps).
-	[[nodiscard]] bool ZoomLocked() const { return _configured && _range <= 1.0f; }
+	[[nodiscard]] bool ZoomLocked() const { return _configured && _locked; }
 
 private:
 	void Configure();  // reads the open map's height range; called until the map has a worldspace
@@ -32,7 +32,7 @@ private:
 
 	bool  _active = false;
 	bool  _configured = false;       // height range read for this map visit
-	float _range = 0.0f;             // height range of the open map
+	bool  _locked = false;           // the open map has no zoom
 	float _iniSpeed = 0.0f;          // fMapZoomMouseSpeed as the user's INIs set it
 	float _speed = 0.0f;             // value in effect now
 	float _targetPerNotch = 0.0f;    // map units per notch we want, 0 = unknown

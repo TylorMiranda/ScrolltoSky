@@ -42,6 +42,8 @@ public:
 	// Coming back from the map lands here so tight interiors stay playable.
 	// Wheel notches from closest third person to the end of the pendulum, with current settings.
 	[[nodiscard]] int ThirdPersonNotches() const;
+	// Camera distance one notch beyond the end of the pendulum; the world map starts here.
+	[[nodiscard]] float HeightPastEnd() const;
 	[[nodiscard]] float RestZoom() const { return _restZoom; }
 
 	// Highest zoom reachable here: the arc is skipped indoors.

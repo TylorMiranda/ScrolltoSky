@@ -23,6 +23,7 @@ struct Settings
 	int   overscrollNotches = 2;      // extra notches past max zoom before the map opens
 	float overscrollWindow = 0.8f;    // seconds; notches must land inside this window
 	bool  blockInCombat = false;
+	bool  setMapLimits = true;        // map zooms from just above third person to the whole map
 	bool  matchMapZoom = true;        // map wheel zoom takes as many notches as third person, on any map mod
 
 	// [Return]

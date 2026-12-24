@@ -100,6 +100,7 @@ void Settings::Load()
 	getI("maphold.imatchmapzoom", oldMatch);
 	matchMapZoom = oldMatch != 0;
 	getB("map.bmatchmapzoom", matchMapZoom);
+	getB("map.bsetmaplimits", setMapLimits);
 
 	getB("return.bscrollreturn", scrollReturn);
 	getI("return.ireturnnotches", returnNotches);

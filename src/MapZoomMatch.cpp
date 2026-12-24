@@ -1,6 +1,7 @@
 #include "MapZoomMatch.h"
 
 #include "GameSettings.h"
+#include "MapLimits.h"
 #include "Settings.h"
 #include "Zoom.h"
 
@@ -35,34 +36,6 @@ namespace
 		const auto& cam = a_ws->worldMapData.cameraData;
 		return cam.maxHeight - cam.minHeight;
 	}
-
-	// The worldspace whose map heights apply: cities have none and use their parent's.
-	const RE::TESWorldSpace* MapHeightSource(const RE::TESWorldSpace* a_ws)
-	{
-		for (int i = 0; i < 8 && HeightRange(a_ws) <= 0.0f && a_ws->parentWorld; ++i) {
-			a_ws = a_ws->parentWorld;
-		}
-		return a_ws;
-	}
-
-	// Every plugin has been merged by now, so this is the map as the player's whole load order
-	// leaves it, wherever Scroll to Sky or the map mod sits in that order.
-	void LogMaps()
-	{
-		auto data = RE::TESDataHandler::GetSingleton();
-		if (!data) {
-			return;
-		}
-		for (auto ws : data->GetFormArray<RE::TESWorldSpace>()) {
-			if (!ws || HeightRange(ws) <= 0.0f) {
-				continue;
-			}
-			const auto& cam = ws->worldMapData.cameraData;
-			auto        file = ws->GetFile(-1);  // last plugin to change it
-			logs::info("map: worldspace {:08X} heights {:.0f}-{:.0f}, set by {}", ws->GetFormID(), cam.minHeight,
-				cam.maxHeight, file ? file->GetFilename() : "?");
-		}
-	}
 }
 
 void MapZoomMatch::Init()
@@ -95,7 +68,6 @@ void MapZoomMatch::Init()
 	}
 
 	// Set the speed for the main map now, before any map is opened.
-	LogMaps();
 	if (auto ws = RE::TESForm::LookupByID<RE::TESWorldSpace>(kTamriel)) {
 		UseMap(ws);
 	}
@@ -126,10 +98,10 @@ void MapZoomMatch::Configure()
 
 void MapZoomMatch::UseMap(const RE::TESWorldSpace* a_ws)
 {
-	const auto  ws = MapHeightSource(a_ws);
+	const auto  ws = MapLimits::HeightSource(a_ws);
 	const int   notches = Zoom::Get().ThirdPersonNotches();
 	const float range = HeightRange(ws);
-	_range = range;
+	_locked = MapLimits::Get().Locked(ws);
 	_targetPerNotch = (range > 1.0f && notches > 0) ? range / static_cast<float>(notches) : 0.0f;
 	if (_active) {
 		ApplySpeed();
@@ -152,7 +124,7 @@ void MapZoomMatch::ApplySpeed()
 void MapZoomMatch::OnMapOpen()
 {
 	_configured = false;
-	_range = 0.0f;
+	_locked = false;
 	_targetPerNotch = 0.0f;
 	_calibrator.Reset();
 }
@@ -164,9 +136,9 @@ void MapZoomMatch::OnMapWheel(bool a_zoomOut, float a_z)
 	}
 }
 
-void MapZoomMatch::OnMapFrame(float a_z)
+void MapZoomMatch::OnMapFrame(float a_z, bool a_limitsChanged)
 {
-	if (!_configured) {
+	if (!_configured || a_limitsChanged) {
 		Configure();
 	}
 	if (_active && kEngineGain <= 0.0f && _calibrator.OnFrame(a_z, Now(), _speed)) {

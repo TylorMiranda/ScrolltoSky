@@ -1,5 +1,6 @@
 #include "Hooks.h"
 
+#include "MapLimits.h"
 #include "MapTransition.h"
 #include "Settings.h"
 #include "Zoom.h"
@@ -72,6 +73,9 @@ namespace
 		static void thunk(RE::PlayerCamera* a_this)
 		{
 			func(a_this);
+			if (!MapTransition::Get().MapOpen()) {
+				MapLimits::Get().Tick();
+			}
 			if (Zoom::Get().OverrideActive() && a_this->currentState &&
 				a_this->currentState->id == RE::CameraState::kThirdPerson) {
 				static bool fired = false;

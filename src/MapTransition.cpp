@@ -1,5 +1,6 @@
 #include "MapTransition.h"
 
+#include "MapLimits.h"
 #include "MapZoomMatch.h"
 #include "Settings.h"
 #include "Zoom.h"
@@ -113,11 +114,13 @@ void MapTransition::OnMenu(bool a_opening)
 		_lastMove = _openTime;
 		_pending.clear();
 		_floorNotches = 0;
+		MapLimits::Get().OnMapOpen();
 		MapZoomMatch::Get().OnMapOpen();
 		return;
 	}
 
 	_mapOpen = false;
+	MapLimits::Get().OnMapClose();
 	MapZoomMatch::Get().OnMapClose();
 	_pending.clear();
 	_floorNotches = 0;
@@ -174,7 +177,13 @@ void MapTransition::OnMapFrame()
 		return;
 	}
 	const auto now = Clock::now();
-	MapZoomMatch::Get().OnMapFrame(*z);
+	bool       limitsChanged = false;
+	if (auto menu = RE::UI::GetSingleton()->GetMenu<RE::MapMenu>()) {
+		if (auto data = menu->GetRuntimeData2()) {
+			limitsChanged = MapLimits::Get().OnMapFrame(data->worldSpace, Seconds(now - _openTime) >= kOpenGrace);
+		}
+	}
+	MapZoomMatch::Get().OnMapFrame(*z, limitsChanged);
 
 	// Track camera movement every frame.
 	if (!_openZ) {
