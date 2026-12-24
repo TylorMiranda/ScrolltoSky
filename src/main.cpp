@@ -1,6 +1,7 @@
 #include "CursorLock.h"
 #include "Events.h"
 #include "Hooks.h"
+#include "MapLimits.h"
 #include "MapTransition.h"
 #include "MapZoomMatch.h"
 #include "Settings.h"
@@ -14,6 +15,7 @@ namespace
 			// INI settings collections are populated by now.
 			Zoom::Get().Init();
 			MapTransition::Get().Init();
+			MapLimits::Get().Init();
 			MapZoomMatch::Get().Init();
 			Events::Install();
 			CursorLock::Start();
@@ -26,7 +28,7 @@ SKSE_PLUGIN_LOAD(const SKSE::LoadInterface* a_skse)
 	SKSE::Init(a_skse);
 
 	const auto ver = a_skse->RuntimeVersion();
-	logs::info("Scroll to Sky v0.2.8 loading on Skyrim {}", ver.string());
+	logs::info("Scroll to Sky v0.3.0 loading on Skyrim {}", ver.string());
 
 	Settings::Get().Load();
 	Hooks::Install();

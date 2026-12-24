@@ -1,5 +1,6 @@
 #include "MapTransition.h"
 
+#include "MapLimits.h"
 #include "MapZoomMatch.h"
 #include "Settings.h"
 #include "Zoom.h"
@@ -113,11 +114,13 @@ void MapTransition::OnMenu(bool a_opening)
 		_lastMove = _openTime;
 		_pending.clear();
 		_floorNotches = 0;
+		MapLimits::Get().OnMapOpen();
 		MapZoomMatch::Get().OnMapOpen();
 		return;
 	}
 
 	_mapOpen = false;
+	MapLimits::Get().OnMapClose();
 	MapZoomMatch::Get().OnMapClose();
 	_pending.clear();
 	_floorNotches = 0;
@@ -135,13 +138,14 @@ void MapTransition::OnMapWheel(bool a_zoomOut)
 	if (!_mapOpen) {
 		return;
 	}
-	if (const auto mz = CameraHeight()) {
+	const auto now = Clock::now();
+	const bool opening = Seconds(now - _openTime) < kOpenGrace;
+	if (const auto mz = CameraHeight(); mz && !opening) {
 		MapZoomMatch::Get().OnMapWheel(a_zoomOut, *mz);
 	}
 	if (!cfg.scrollReturn) {
 		return;
 	}
-	const auto now = Clock::now();
 
 	if (a_zoomOut) {
 		// Zooming back out cancels any return in progress.
@@ -150,7 +154,7 @@ void MapTransition::OnMapWheel(bool a_zoomOut)
 		return;
 	}
 
-	if (Seconds(now - _openTime) < kOpenGrace) {
+	if (opening) {
 		return;
 	}
 	const auto z = CameraHeight();
@@ -173,7 +177,13 @@ void MapTransition::OnMapFrame()
 		return;
 	}
 	const auto now = Clock::now();
-	MapZoomMatch::Get().OnMapFrame(*z);
+	bool       limitsChanged = false;
+	if (auto menu = RE::UI::GetSingleton()->GetMenu<RE::MapMenu>()) {
+		if (auto data = menu->GetRuntimeData2()) {
+			limitsChanged = MapLimits::Get().OnMapFrame(data->worldSpace, Seconds(now - _openTime) >= kOpenGrace);
+		}
+	}
+	MapZoomMatch::Get().OnMapFrame(*z, limitsChanged);
 
 	// Track camera movement every frame.
 	if (!_openZ) {
@@ -198,7 +208,8 @@ void MapTransition::OnMapFrame()
 	// Judge notches that are old enough. A notch counts as "at the floor" if, kJudgeDelay after it,
 	// the camera is not lower than it was when the notch arrived. Panning can raise the floor with
 	// the terrain, so each notch is judged on its own, never against a lowest-seen height.
-	// _zoomMoved keeps a zoom-locked map (A Quality World Map paper version) from ever counting.
+	// Nothing counts until the height has been seen to change this visit, except on a map with no
+	// height range: its zoom is locked, so scrolling in can only mean going back to the player.
 	std::size_t judged = 0;
 	for (const auto& p : _pending) {
 		if (Seconds(now - p.t) < kJudgeDelay) {
@@ -206,7 +217,7 @@ void MapTransition::OnMapFrame()
 		}
 		++judged;
 		const bool lower = *z < p.z - tol;
-		if (lower || !_zoomMoved) {
+		if (lower || (!_zoomMoved && !MapZoomMatch::Get().ZoomLocked())) {
 			_floorNotches = 0;
 			continue;
 		}

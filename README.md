@@ -10,7 +10,7 @@ Native SKSE plugin, one DLL for every flat Skyrim runtime.
 - SKSE matching your runtime
 - Address Library for SKSE Plugins (the "All in one" package for SE/AE, or the GOG build)
 
-Compatible with A Quality World Map (Vivid, Classic, and Paper). On the Paper map, zoom is locked by that mod, so scroll return cannot detect the floor; close the map normally there.
+Works with any world map mod (MAPHOLD, A Quality World Map and others). The map zooms in to one notch above the end of the third-person zoom and out until the whole map is visible, including land added by other mods (`[Map] bSetMapLimits`). At startup the plugin reads the map heights from your loaded plugins, in any load order, and matches the map's wheel zoom to the third-person zoom (`[Map] bMatchMapZoom`). On maps with locked zoom, scrolling in returns straight to your character. v0.3.0 rewrite, untested in game.
 
 ## Install (MO2)
 

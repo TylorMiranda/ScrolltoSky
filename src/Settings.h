@@ -12,9 +12,6 @@ struct Settings
 	float cameraTilt = 8.0f;          // tilt the view down this many degrees
 	float cameraSide = 0.0f;          // 0 = centered behind the character, 1 = vanilla over-the-shoulder
 
-	// [MAPHOLD]
-	int matchMapZoom = 1;             // 0 off, 1 when MAPHOLD.esp is loaded, 2 any map
-
 	// [Arc]  extended range past vanilla max (plugin-driven)
 	float arcEndHeight = 25000.0f;    // camera height above the character at the end (overhead)
 	float extendedStep = 0.125f;      // fraction of the extended range per notch (8 notches)
@@ -26,6 +23,8 @@ struct Settings
 	int   overscrollNotches = 2;      // extra notches past max zoom before the map opens
 	float overscrollWindow = 0.8f;    // seconds; notches must land inside this window
 	bool  blockInCombat = false;
+	bool  setMapLimits = true;        // map zooms from just above third person to the whole map
+	bool  matchMapZoom = true;        // map wheel zoom takes as many notches as third person, on any map mod
 
 	// [Return]
 	bool  scrollReturn = true;        // scroll in past the map's lowest height returns to the player

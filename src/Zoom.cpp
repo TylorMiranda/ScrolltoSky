@@ -170,6 +170,13 @@ int Zoom::ThirdPersonNotches() const
 	return n + static_cast<int>(std::ceil(1.0f / cfg.extendedStep - 1e-4f));
 }
 
+float Zoom::HeightPastEnd() const
+{
+	const auto& cfg = Settings::Get();
+	const float endDist = (std::max)(cfg.arcEndHeight, _vanillaMaxDist);
+	return _vanillaMaxDist * std::pow(endDist / _vanillaMaxDist, 1.0f + cfg.extendedStep);
+}
+
 void Zoom::PostUpdate(RE::ThirdPersonState* a_state)
 {
 	_overrideActive = false;
