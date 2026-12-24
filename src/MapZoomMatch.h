@@ -26,6 +26,7 @@ public:
 
 private:
 	void Configure();  // reads the open map's height range; called until the map has a worldspace
+	void UseMap(const RE::TESWorldSpace* a_ws);  // take heights from this map and set the speed
 	void ApplySpeed();
 	void Save() const;
 

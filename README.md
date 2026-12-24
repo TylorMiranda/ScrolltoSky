@@ -10,7 +10,7 @@ Native SKSE plugin, one DLL for every flat Skyrim runtime.
 - SKSE matching your runtime
 - Address Library for SKSE Plugins (the "All in one" package for SE/AE, or the GOG build)
 
-Works with any world map mod (MAPHOLD, A Quality World Map and others). The plugin reads the heights of whatever map is open, measures your first few zooms on it, and matches the map's wheel zoom to the third-person zoom (`[Map] bMatchMapZoom`). On maps with locked zoom, scrolling in returns straight to your character. v0.2.9 rewrite, untested in game.
+Works with any world map mod (MAPHOLD, A Quality World Map and others). At startup the plugin reads the map heights from your loaded plugins, in any load order, and matches the map's wheel zoom to the third-person zoom (`[Map] bMatchMapZoom`). On maps with locked zoom, scrolling in returns straight to your character. v0.2.9 rewrite, untested in game.
 
 ## Install (MO2)
 

@@ -11,6 +11,13 @@ namespace
 	// version could save a wrong speed.
 	constexpr const char* kSaveTag = "gain";
 
+	// How far the game moves the map camera per notch per unit of fMapZoomMouseSpeed. This belongs to
+	// the game, not to the map mod, so once it has been measured it goes here and nothing is measured
+	// on players' machines any more. 0 = not known yet: measure it on the first zooms and save it.
+	constexpr float kEngineGain = 0.0f;
+
+	constexpr RE::FormID kTamriel = 0x3C;
+
 	float Now()
 	{
 		static const auto start = Clock::now();
@@ -27,6 +34,34 @@ namespace
 	{
 		const auto& cam = a_ws->worldMapData.cameraData;
 		return cam.maxHeight - cam.minHeight;
+	}
+
+	// The worldspace whose map heights apply: cities have none and use their parent's.
+	const RE::TESWorldSpace* MapHeightSource(const RE::TESWorldSpace* a_ws)
+	{
+		for (int i = 0; i < 8 && HeightRange(a_ws) <= 0.0f && a_ws->parentWorld; ++i) {
+			a_ws = a_ws->parentWorld;
+		}
+		return a_ws;
+	}
+
+	// Every plugin has been merged by now, so this is the map as the player's whole load order
+	// leaves it, wherever Scroll to Sky or the map mod sits in that order.
+	void LogMaps()
+	{
+		auto data = RE::TESDataHandler::GetSingleton();
+		if (!data) {
+			return;
+		}
+		for (auto ws : data->GetFormArray<RE::TESWorldSpace>()) {
+			if (!ws || HeightRange(ws) <= 0.0f) {
+				continue;
+			}
+			const auto& cam = ws->worldMapData.cameraData;
+			auto        file = ws->GetFile(-1);  // last plugin to change it
+			logs::info("map: worldspace {:08X} heights {:.0f}-{:.0f}, set by {}", ws->GetFormID(), cam.minHeight,
+				cam.maxHeight, file ? file->GetFilename() : "?");
+		}
 	}
 }
 
@@ -47,7 +82,9 @@ void MapZoomMatch::Init()
 		return;
 	}
 
-	if (auto path = SavePath(); !path.empty()) {
+	if (kEngineGain > 0.0f) {
+		_calibrator.SetGain(kEngineGain);
+	} else if (auto path = SavePath(); !path.empty()) {
 		std::ifstream in(path);
 		std::string   tag;
 		float         gain = 0.0f;
@@ -55,6 +92,12 @@ void MapZoomMatch::Init()
 			_calibrator.SetGain(gain);
 			logs::info("map zoom match: using saved calibration {:.1f}", gain);
 		}
+	}
+
+	// Set the speed for the main map now, before any map is opened.
+	LogMaps();
+	if (auto ws = RE::TESForm::LookupByID<RE::TESWorldSpace>(kTamriel)) {
+		UseMap(ws);
 	}
 }
 
@@ -78,22 +121,22 @@ void MapZoomMatch::Configure()
 		return;  // not set up yet, try again next frame
 	}
 	_configured = true;
-	for (int i = 0; i < 8 && HeightRange(ws) <= 0.0f && ws->parentWorld; ++i) {
-		ws = ws->parentWorld;
-	}
+	UseMap(ws);
+}
 
-	_range = HeightRange(ws);
+void MapZoomMatch::UseMap(const RE::TESWorldSpace* a_ws)
+{
+	const auto  ws = MapHeightSource(a_ws);
 	const int   notches = Zoom::Get().ThirdPersonNotches();
-	if (_range > 1.0f && notches > 0) {
-		_targetPerNotch = _range / static_cast<float>(notches);
-	}
+	const float range = HeightRange(ws);
+	_range = range;
+	_targetPerNotch = (range > 1.0f && notches > 0) ? range / static_cast<float>(notches) : 0.0f;
 	if (_active) {
 		ApplySpeed();
 	}
 	if (Settings::Get().debugLogging) {
-		const auto& cam = ws->worldMapData.cameraData;
-		logs::info("map zoom match: worldspace {:08X} heights {:.0f}-{:.0f}, third person {} notches, target {:.0f} per notch, speed {:.3f}",
-			ws->GetFormID(), cam.minHeight, cam.maxHeight, notches, _targetPerNotch, _speed);
+		logs::info("map zoom match: worldspace {:08X} height range {:.0f}, third person {} notches, target {:.0f} per notch, speed {:.3f}{}",
+			ws->GetFormID(), range, notches, _targetPerNotch, _speed, _calibrator.Gain() > 0.0f ? "" : " (not calibrated yet)");
 	}
 }
 
@@ -126,7 +169,7 @@ void MapZoomMatch::OnMapFrame(float a_z)
 	if (!_configured) {
 		Configure();
 	}
-	if (_active && _calibrator.OnFrame(a_z, Now(), _speed)) {
+	if (_active && kEngineGain <= 0.0f && _calibrator.OnFrame(a_z, Now(), _speed)) {
 		ApplySpeed();
 		Save();
 		logs::info("map zoom match: calibrated, gain {:.1f}, {} set to {:.3f}", _calibrator.Gain(), kSetting, _speed);
