@@ -135,13 +135,14 @@ void MapTransition::OnMapWheel(bool a_zoomOut)
 	if (!_mapOpen) {
 		return;
 	}
-	if (const auto mz = CameraHeight()) {
+	const auto now = Clock::now();
+	const bool opening = Seconds(now - _openTime) < kOpenGrace;
+	if (const auto mz = CameraHeight(); mz && !opening) {
 		MapZoomMatch::Get().OnMapWheel(a_zoomOut, *mz);
 	}
 	if (!cfg.scrollReturn) {
 		return;
 	}
-	const auto now = Clock::now();
 
 	if (a_zoomOut) {
 		// Zooming back out cancels any return in progress.
@@ -150,7 +151,7 @@ void MapTransition::OnMapWheel(bool a_zoomOut)
 		return;
 	}
 
-	if (Seconds(now - _openTime) < kOpenGrace) {
+	if (opening) {
 		return;
 	}
 	const auto z = CameraHeight();

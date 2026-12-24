@@ -1,10 +1,11 @@
 #pragma once
 
+#include "ZoomCalibrator.h"
+
 // MAPHOLD patch: make the world map's wheel zoom cover its height range in the same number of
 // notches as the third-person zoom (vanilla range plus the pendulum), so both feel the same.
 // The map's per-notch distance is set by fMapZoomMouseSpeed:MapMenu. Its unit is not documented,
-// so the patch measures how far each burst of notches actually moves the map camera and scales the
-// setting until the distance per notch matches. The result is saved and reused next session.
+// so ZoomCalibrator measures it, and the result is saved and reused next session.
 class MapZoomMatch
 {
 public:
@@ -16,25 +17,20 @@ public:
 
 	void Init();                                  // after data load
 	void OnMapOpen();
-	void OnMapWheel(bool a_zoomOut, float a_z);   // every wheel notch while the map is open
+	void OnMapWheel(bool a_zoomOut, float a_z);   // wheel notches once the opening animation is over
 	void OnMapFrame(float a_z);
 	void OnMapClose();
 
 private:
-	[[nodiscard]] bool Active() const { return _active; }
-	void Finish(float a_z);
+	void Configure();  // reads the open map's height range; called until the map has a worldspace
+	void ApplySpeed();
 	void Save() const;
 
-	bool              _active = false;
-	float             _targetPerNotch = 0.0f;  // map units per notch we want
-	float             _speed = 0.0f;           // current fMapZoomMouseSpeed we set
+	bool  _active = false;
+	bool  _configured = false;       // height range read for this map visit
+	float _iniSpeed = 0.0f;          // fMapZoomMouseSpeed as the user's INIs set it
+	float _speed = 0.0f;             // value in effect now
+	float _targetPerNotch = 0.0f;    // map units per notch we want, 0 = unknown
 
-	// current burst of same-direction notches
-	bool              _inBurst = false;
-	bool              _burstOut = false;
-	int               _burstCount = 0;
-	float             _burstStartZ = 0.0f;
-	Clock::time_point _lastNotch{};
-
-	std::vector<float> _samples;               // measured units per notch at the current speed
+	ZoomCalibrator _calibrator;
 };

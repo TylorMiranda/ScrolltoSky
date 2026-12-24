@@ -10,6 +10,8 @@ Native SKSE plugin, one DLL for every flat Skyrim runtime.
 - SKSE matching your runtime
 - Address Library for SKSE Plugins (the "All in one" package for SE/AE, or the GOG build)
 
+MAPHOLD - World Map Overhaul: when MAPHOLD.esp is enabled, the map's wheel zoom is matched to the third-person zoom (`[MAPHOLD] iMatchMapZoom`). It calibrates from your first few zooms on the map. v0.2.9 rewrite, untested in game.
+
 Compatible with A Quality World Map (Vivid, Classic, and Paper). On the Paper map, zoom is locked by that mod, so scroll return cannot detect the floor; close the map normally there.
 
 ## Install (MO2)
